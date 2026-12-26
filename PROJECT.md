@@ -19,6 +19,20 @@
 
 ถ้าเวลาไม่พอ ให้ตัดหน้าหมดอายุและเหลือน้อย (งานที่ 8) ก่อน และเก็บงานที่ 1–4 กับ E2E ไว้เสมอ
 
+## ใช้เมนู GitHub ทำอะไร
+
+| เมนู | ใช้ทำอะไร |
+|---|---|
+| Code | โค้ดและเอกสาร `main` เก็บเฉพาะงานที่ตรวจแล้ว |
+| Issues | 1 issue ต่อ 1 งานในแผน จัดกลุ่มด้วย milestone |
+| Pull requests | 1 PR ต่อ 1 งาน ปิด issue ด้วย `Closes #` |
+| Agents | ให้ AI ทำงานจาก issue โดยอ่าน `AGENTS.md` |
+| Actions | ตรวจตารางโยง requirement, เทสต์ และ build ทุก PR |
+| Projects | บอร์ด Todo / In Progress / Done |
+| Security and quality | Dependabot, ตรวจ secret และตรวจโค้ด |
+| Insights | ดูความคืบหน้าจริงจาก commit และ PR ใช้ประกอบรายงาน |
+| Settings | กัน push ตรงเข้า `main` และบังคับให้ CI ผ่านก่อน merge |
+
 ## ความเสี่ยงหลัก
 
 | ความเสี่ยง | ทำอะไร |

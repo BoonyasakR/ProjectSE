@@ -25,7 +25,7 @@
 2. **Design:** ถ้าต้องเปลี่ยนขอบเขตหรือกฎ ให้ขออนุมัติ แก้เอกสารออกแบบ และบันทึกใน `PROJECT.md` ก่อนเขียนโค้ด
 3. **Test:** เขียนเทสต์ก่อน และรันให้เห็นว่าไม่ผ่านด้วยเหตุผลที่ถูกต้อง
 4. **Implement:** เขียนโค้ดเท่าที่ทำให้เทสต์ผ่าน
-5. **Verify:** รัน `npm test` และ `npm run build` ถ้าแก้หน้าจอหรือเส้นทางหลัก ให้รัน `npm run e2e` ด้วย
+5. **Verify:** รัน `node scripts/check-trace.mjs`, `npm test` และ `npm run build` ถ้าแก้หน้าจอหรือเส้นทางหลัก ให้รัน `npm run e2e` ด้วย
 6. **Review:** อ่าน diff ของตัวเอง ตรวจกฎด้านล่าง
 7. **Record:** อัปเดต `PROJECT.md` แล้ว commit
 
@@ -42,6 +42,7 @@
 ## Git
 
 - ทำงานบน branch ห้าม commit ตรงเข้า `main`
+- 1 issue ต่อ 1 งาน และ 1 PR ต่อ 1 issue ใส่ `Closes #<เลข>` และกรอกแม่แบบ PR ตามจริง
 - หนึ่ง commit ต่อหนึ่งเรื่อง ขึ้นต้นด้วย `feat:`, `fix:`, `test:`, `docs:` หรือ `chore:` และใส่รหัส requirement ถ้ามี เช่น `feat: record usage (R2, T1)`
 - ห้าม commit `.env.local`, รหัสผ่าน หรือ secret key
 - push, merge และนำขึ้นใช้งาน เมื่อเจ้าของโปรเจคสั่งเท่านั้น
