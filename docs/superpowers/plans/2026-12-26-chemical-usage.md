@@ -21,6 +21,7 @@
 - ไม่ทำ: ขอเบิกและอนุมัติ, จัดซื้อ, ของเสีย, SDS, แจ้งเตือนอีเมล/LINE, หลายแล็บ, ออฟไลน์
 - ห้าม commit `.env.local` หรือ secret key
 - รันเทสต์กับฐานข้อมูลในเครื่องเท่านั้น
+- แต่ละ Task ทำบน branch ใหม่ที่แตกจาก `main` ชื่อ `task/<เลข>-<เรื่อง>` แล้วเปิด 1 PR ที่ปิด issue ของงานนั้น
 
 ## สถานะการตรวจโค้ดในแผน
 
@@ -74,11 +75,12 @@
 - [ ] **Step 1: ไปที่ branch และเปิด Docker Desktop**
 
 ```bash
-git switch feat/chemical-usage
+git switch main && git pull
+git switch -c task/1-schema
 docker info --format '{{.ServerVersion}}'
 ```
 
-Expected: แสดงเลขเวอร์ชัน ถ้าขึ้น `Cannot connect to the Docker daemon` ให้เปิด Docker Desktop ก่อน
+Expected: สองคำสั่งแรกผ่าน และแสดงเลขเวอร์ชันของ Docker ถ้าขึ้น `Cannot connect to the Docker daemon` ให้เปิด Docker Desktop ก่อน
 
 - [ ] **Step 2: สร้างไฟล์ตั้งค่า**
 
