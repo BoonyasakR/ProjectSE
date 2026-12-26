@@ -6,7 +6,7 @@
 
 **Architecture:** กฎเรื่องยอดและสิทธิ์อยู่ในฟังก์ชัน PostgreSQL ทั้งหมด หน้าเว็บ Next.js เรียกผ่าน Supabase และไม่แก้ตารางโดยตรง (ยกเว้นเพิ่มชนิดสาร ซึ่งมี RLS คุม) ทุกการเปลี่ยนยอดล็อกแถวของขวดก่อน จึงทำทีละรายการ
 
-**Tech Stack:** Next.js 16, React 19, Supabase (PostgreSQL 17, Auth), Vitest, Playwright, `qrcode`
+**Tech Stack:** Next.js 16, React 19, Supabase ในเครื่องผ่าน Docker (PostgreSQL 17, Auth), Vitest, Playwright, `qrcode`
 
 **Spec:** [เอกสารออกแบบ](../specs/2026-12-26-chemical-usage-design.md)
 
@@ -22,6 +22,9 @@
 - ห้าม commit `.env.local` หรือ secret key
 - รันเทสต์กับฐานข้อมูลในเครื่องเท่านั้น
 - แต่ละ Task ทำบน branch ใหม่ที่แตกจาก `main` ชื่อ `task/<เลข>-<เรื่อง>` แล้วเปิด 1 PR ที่ปิด issue ของงานนั้น
+- ใช้ Node.js 26 ทุกที่ กำหนดที่ `engines` ใน `package.json` ที่เดียว
+- วันหมดอายุเป็นปี ค.ศ. 2000–2100 และชื่อสารห้ามซ้ำ (ไม่สนตัวพิมพ์และช่องว่างหัวท้าย)
+- ทุกอย่างรันในเครื่องของเจ้าของโปรเจค ไม่ใช้ Supabase Cloud หรือ Vercel และไม่ต้องสมัครบัญชีเพิ่ม
 
 ## สถานะการตรวจโค้ดในแผน
 
@@ -29,15 +32,17 @@
 
 | ส่วน | ผล |
 |---|---|
-| ฐานข้อมูลและฟังก์ชันช่วย | 59 เทสต์ผ่าน บน PostgreSQL 17 ธรรมดาที่จำลอง `auth` ของ Supabase |
+| ฐานข้อมูลและฟังก์ชันช่วย | 67 เทสต์ผ่าน บน PostgreSQL 17 ธรรมดาที่จำลอง `auth` ของ Supabase |
 | ตัวล็อกแถว | ลองถอดออกแล้ว T1 และ T2 ล้มทุกครั้ง (3 จาก 3) |
+| ขวดซ้ำ, ปี พ.ศ., ชื่อสารซ้ำ, secret key | เทสต์ใหม่ล้ม 6 ข้อกับโค้ดก่อนแก้ และผ่านหลังแก้ |
 | หน้าเว็บ | `next build` และตรวจชนิดข้อมูลผ่าน |
-| ล็อกอิน, การเรียกผ่าน Supabase จริง, E2E | **ยังไม่เคยรัน** เพราะ Docker ยังไม่เปิด Task 1 และ Task 9 เป็นจุดที่จะรู้ผล |
+| ล็อกอิน, การเรียกผ่าน Supabase จริง, `npm run env:local`, E2E, สแกนด้วยมือถือ | **ยังไม่เคยรัน** เพราะ Docker ยังไม่เปิด Task 1, 5 และ 9 เป็นจุดที่จะรู้ผล |
 
 ## ส่วนที่เพิ่มจากเอกสารออกแบบ
 
 - `containers.version` เพิ่มทุกครั้งที่ขวดมีรายการใหม่ ใช้จับว่ามีคนบันทึกระหว่างนับ
 - รหัสรายการเดิมที่มากับขวดหรือปริมาณใหม่จะแจ้งข้อผิดพลาด ไม่เงียบ
+- ลงทะเบียนด้วยรหัสเดิมแต่ข้อมูลใหม่จะแจ้งข้อผิดพลาด กันการได้ฉลากของขวดเก่าเมื่อกดย้อนกลับ
 - นับขวดที่จำหน่ายออกแล้วได้ 0 ขวดยังคงสถานะจำหน่ายออก ถ้าได้มากกว่า 0 จึงกลับมาใช้งาน
 - ไม่มีหน้าสมัครสมาชิก ผู้ดูแลสร้างบัญชีด้วยสคริปต์ และบัญชีใหม่เป็นผู้ใช้แล็บเสมอ
 
@@ -104,9 +109,9 @@ playwright-report/
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
-# ที่อยู่เว็บที่ฝังใน QR พิมพ์ฉลากจริงหลังได้ที่อยู่ถาวรแล้วเท่านั้น
+# ที่อยู่เว็บที่ฝังใน QR ถ้าจะสแกนด้วยมือถือต้องเป็นชื่อเครื่อง ไม่ใช่ localhost
 SITE_URL=http://localhost:3000
-# ใช้กับ scripts/create-user.mjs เท่านั้น ห้ามใส่ใน Vercel
+# ใช้กับ scripts/create-user.mjs เท่านั้น
 SUPABASE_SECRET_KEY=
 ```
 
@@ -117,12 +122,16 @@ SUPABASE_SECRET_KEY=
   "name": "chemical-usage",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "26.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "env:local": "supabase status -o env --override-name api.url=NEXT_PUBLIC_SUPABASE_URL --override-name auth.publishable_key=NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY --override-name auth.secret_key=SUPABASE_SECRET_KEY | grep -E '^(NEXT_PUBLIC_SUPABASE_URL|NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY|SUPABASE_SECRET_KEY)=' > .env.local && echo SITE_URL=${SITE_URL:-http://localhost:3000} >> .env.local"
   }
 }
 ```
@@ -292,6 +301,19 @@ export async function collide<T>(containerId: string, start: () => Promise<T>[])
   }
 }
 
+/** รัน SQL ในบทบาทที่ไม่มีผู้ใช้: anon คือคนที่ไม่ล็อกอิน service_role คือ secret key */
+export async function asRole(role: 'anon' | 'service_role', sql: string) {
+  const client = await pool.connect()
+  try {
+    await client.query('begin')
+    await client.query(`set local role ${role}`)
+    return (await client.query(sql)).rows
+  } finally {
+    await client.query('rollback')
+    client.release()
+  }
+}
+
 export async function makeUser(role: 'lab_user' | 'staff') {
   const id = randomUUID()
   await admin('insert into auth.users (id, email) values ($1, $2)', [id, `${id}@example.test`])
@@ -349,7 +371,7 @@ export async function state(containerId: string) {
 ```ts
 import { randomUUID } from 'node:crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { admin, as, makeChemical, makeContainer, makeUser, state } from './db'
+import { admin, as, asRole, makeChemical, makeContainer, makeUser, state } from './db'
 
 let staff: string
 let lab: string
@@ -384,6 +406,26 @@ describe('R1 ลงทะเบียนขวด', () => {
   })
 })
 
+it('R1 รหัสเดิมแต่เป็นขวดใหม่ต้องแจ้งข้อผิดพลาด ไม่ใช่ทิ้งเงียบ ๆ', async () => {
+  const id = randomUUID()
+  await as(staff, register, [id, await makeChemical(), 'ตู้ A', '2030-01-01', 100])
+  await expect(
+    as(staff, register, [id, await makeChemical(), 'ตู้ A', '2030-01-01', 100]),
+  ).rejects.toThrow('ID_REUSED')
+})
+
+it.each(['2570-01-01', '1999-12-31'])('R1 วันหมดอายุ %s ไม่รับ', async (expires) => {
+  const args = [randomUUID(), await makeChemical(), 'ตู้ A', expires, 100]
+  await expect(as(staff, register, args)).rejects.toThrow('EXPIRY_OUT_OF_RANGE')
+})
+
+it('R6 เพิ่มสารชื่อซ้ำไม่ได้ แม้ตัวพิมพ์หรือช่องว่างต่างกัน', async () => {
+  const name = `Ethanol ${randomUUID()}`
+  const add = "insert into public.chemicals (name, unit) values ($1, 'mL')"
+  await as(staff, add, [name])
+  await expect(as(staff, add, [` ${name.toUpperCase()} `])).rejects.toThrow('chemicals_name_key')
+})
+
 describe('T5 ประวัติแก้หรือลบไม่ได้', () => {
   it.each(['staff', 'lab_user'] as const)('บทบาท %s', async (role) => {
     const user = role === 'staff' ? staff : lab
@@ -396,6 +438,20 @@ describe('T5 ประวัติแก้หรือลบไม่ได้'
     ).rejects.toThrow('permission denied')
   })
 })
+
+it.each(['update public.movements set delta = 1', 'delete from public.movements'])(
+  'T5 secret key ก็ทำไม่ได้: %s',
+  async (sql) => {
+    await expect(asRole('service_role', sql)).rejects.toThrow('permission denied')
+  },
+)
+
+it.each(['select * from public.containers', 'select public.is_staff()'])(
+  'T6 คนที่ไม่ล็อกอินทำไม่ได้: %s',
+  async (sql) => {
+    await expect(asRole('anon', sql)).rejects.toThrow('permission denied')
+  },
+)
 
 describe('T6 สิทธิ์ผู้ใช้แล็บ', () => {
   it('ลงทะเบียนขวดหรือเพิ่มสารไม่ได้', async () => {
@@ -464,13 +520,16 @@ create table public.chemicals (
   unit text not null check (unit in ('g', 'mL')),
   low_threshold numeric(12, 3) not null default 0 check (low_threshold >= 0 and low_threshold < 1e9)
 );
+-- ชื่อซ้ำจะทำให้ยอดรวมแยกกันและเตือนเหลือน้อยผิด
+create unique index chemicals_name_key on public.chemicals (lower(btrim(name)));
 
 -- version เพิ่มทุกครั้งที่ขวดมีรายการใหม่ ใช้จับว่ามีคนบันทึกระหว่างที่เจ้าหน้าที่กำลังนับ
 create table public.containers (
   id uuid primary key,
   chemical_id uuid not null references public.chemicals (id),
   location text not null check (btrim(location) <> ''),
-  expires_on date not null,
+  -- ช่วงปีนี้กันการกรอกเป็น พ.ศ. (2570 จะไม่ถูกเตือนไปอีกหลายร้อยปี)
+  expires_on date not null check (expires_on between '2000-01-01' and '2100-12-31'),
   balance numeric(12, 3) not null check (balance >= 0),
   status public.container_status not null default 'active',
   version integer not null default 1
@@ -532,6 +591,9 @@ create function public.register_container(
 begin
   perform public.require_staff();
   if p_expires_on is null then raise exception 'EXPIRY_REQUIRED'; end if;
+  if p_expires_on not between '2000-01-01' and '2100-12-31' then
+    raise exception 'EXPIRY_OUT_OF_RANGE';
+  end if;
   if not public.valid_amount(p_amount) or p_amount = 0 then raise exception 'INVALID_AMOUNT'; end if;
 
   insert into public.containers (id, chemical_id, location, expires_on, balance)
@@ -540,6 +602,13 @@ begin
   if found then
     insert into public.movements (id, container_id, actor_id, kind, delta)
     values (p_id, p_id, auth.uid(), 'receive', p_amount);
+  -- ส่งซ้ำด้วยข้อมูลเดิมคืนขวดเดิม แต่ข้อมูลใหม่ต้องไม่ถูกทิ้งเงียบ ๆ
+  elsif not exists (
+    select 1 from public.containers c join public.movements m on m.id = c.id
+    where c.id = p_id and c.chemical_id = p_chemical and c.location = p_location
+      and c.expires_on = p_expires_on and m.delta = p_amount and m.actor_id = auth.uid()
+  ) then
+    raise exception 'ID_REUSED';
   end if;
   return p_id;
 end $$;
@@ -562,7 +631,8 @@ create policy read_count_requests on public.count_requests for select to authent
   using (reporter_id = (select auth.uid()) or (select public.is_staff()));
 
 -- เขียนข้อมูลได้ผ่านฟังก์ชันเท่านั้น ยกเว้นเพิ่มชนิดสารซึ่งมี policy คุม
-revoke all on all tables in schema public from anon, authenticated;
+-- secret key ก็ห้ามแก้ประวัติ จึงถอนสิทธิ์ service_role ด้วย
+revoke all on all tables in schema public from anon, authenticated, service_role;
 grant select on all tables in schema public to authenticated;
 grant insert on public.chemicals to authenticated;
 grant select, update on public.profiles to service_role; -- scripts/create-user.mjs ใช้ตั้งบทบาท
@@ -575,7 +645,7 @@ grant execute on function public.is_staff(),
 - [ ] **Step 7: รันให้ผ่าน**
 
 Run: `npx supabase db reset && npx vitest run tests/register.test.ts`
-Expected: `16 passed` (`db reset` ล้างฐานข้อมูลในเครื่อง ห้ามใช้กับฐานข้อมูลจริง)
+Expected: `24 passed` (`db reset` ล้างข้อมูลและบัญชีทั้งหมดในเครื่อง)
 
 - [ ] **Step 8: Commit**
 
@@ -1123,7 +1193,7 @@ grant execute on function public.has_pending_count(uuid) to authenticated;
 - [ ] **Step 4: รันเทสต์ทั้งหมดให้ผ่าน**
 
 Run: `npx supabase db reset && npm test`
-Expected: `45 passed`
+Expected: `53 passed`
 
 - [ ] **Step 5: Commit**
 
@@ -1134,7 +1204,7 @@ git commit -m "feat: add expiry and low-stock views"
 
 ---
 
-### Task 5: ล็อกอินและหน้าค้นหา (R4)
+### Task 5: ล็อกอิน หน้าค้นหา และลองบนมือถือ (R4)
 
 เมนูในขั้นนี้มีลิงก์ไปหน้าที่จะสร้างใน Task 6–8 จึงยังขึ้น 404 ได้
 
@@ -1290,7 +1360,8 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
     email: String(form.get('email')),
     password: String(form.get('password')),
   })
-  if (error) return { error: 'เข้าสู่ระบบไม่สำเร็จ ตรวจอีเมลและรหัสผ่าน' }
+  if (error?.code === 'invalid_credentials') return { error: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' }
+  if (error) return { error: 'ระบบไม่พร้อมใช้งาน ลองใหม่ภายหลังหรือแจ้งผู้ดูแล' }
   redirect(safePath(form.get('next')))
 }
 
@@ -1558,14 +1629,16 @@ console.log(`สร้าง ${email} (${role}) แล้ว`)
 ```
 
 
-- [ ] **Step 6: ใส่ค่าใน `.env.local`**
+- [ ] **Step 6: สร้าง `.env.local` จาก Supabase ในเครื่อง**
+
+คำสั่งนี้เขียนทับ `.env.local` เดิม
 
 ```bash
-cp .env.example .env.local
-npx supabase status
+npm run env:local
+grep -c = .env.local
 ```
 
-คัดลอกค่า publishable key และ secret key จากผลลัพธ์ไปใส่ใน `.env.local` สองค่านี้เป็นของฐานข้อมูลในเครื่อง
+Expected: `4`
 
 - [ ] **Step 7: ตรวจ**
 
@@ -1590,6 +1663,22 @@ Expected: เปิด `http://localhost:3000` แล้วถูกพาไป
 git add app lib proxy.ts scripts tests tsconfig.json
 git commit -m "feat: add sign-in and chemical search"
 ```
+
+- [ ] **Step 9: ลองล็อกอินบนมือถือ**
+
+ทำตั้งแต่ตอนนี้เพื่อให้รู้ปัญหาก่อนใกล้ส่ง ปิด `npm run dev` ก่อน แล้วต่อมือถือกับ Wi-Fi เดียวกับเครื่องนี้
+
+```bash
+SITE_URL=http://$(scutil --get LocalHostName).local:3000 npm run env:local
+```
+
+```bash
+npm run build && npm run start
+```
+
+เปิด `http://<ชื่อเครื่อง>.local:3000` บนมือถือ (ดูชื่อเครื่องด้วย `scutil --get LocalHostName`) ถ้า macOS ถามเรื่องรับการเชื่อมต่อ ให้กดอนุญาต
+
+Expected: ล็อกอินได้และเห็นหน้าค้นหา ถ้าเปิดไม่ได้ ให้ปล่อยฮอตสปอตจากมือถือแล้วต่อเครื่องนี้แทน เพราะ Wi-Fi มหาวิทยาลัยบางที่กันไม่ให้อุปกรณ์คุยกัน
 
 ---
 
@@ -1663,6 +1752,7 @@ const messages: Record<string, string> = {
   STAFF_ONLY: 'เฉพาะเจ้าหน้าที่เท่านั้น',
   INVALID_AMOUNT: 'ปริมาณไม่ถูกต้อง ใส่ตัวเลข ทศนิยมไม่เกิน 3 ตำแหน่ง',
   EXPIRY_REQUIRED: 'ต้องใส่วันหมดอายุ',
+  EXPIRY_OUT_OF_RANGE: 'ใส่ปีเป็น ค.ศ. ระหว่าง 2000 ถึง 2100',
   REASON_REQUIRED: 'ต้องใส่เหตุผล',
   CONTAINER_NOT_FOUND: 'ไม่พบขวดนี้',
   ID_REUSED: 'รายการนี้เคยส่งด้วยข้อมูลอื่นแล้ว เปิดหน้านี้ใหม่และตรวจประวัติก่อนบันทึก',
@@ -1981,7 +2071,6 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim
 export async function addChemical(_: FormState, form: FormData): Promise<FormState> {
   const threshold = parseAmount(text(form, 'threshold'), { allowZero: true })
   if (threshold === null) return { error: errorText('INVALID_AMOUNT') }
-  // รหัสมาจากฟอร์ม ส่งซ้ำจึงชน primary key (23505) แทนที่จะได้สารซ้ำ
   const { error } = await (await db()).from('chemicals').insert({
     id: text(form, 'id'),
     name: text(form, 'name'),
@@ -1989,7 +2078,11 @@ export async function addChemical(_: FormState, form: FormData): Promise<FormSta
     unit: text(form, 'unit'),
     low_threshold: threshold,
   })
-  if (error && error.code !== '23505') return { error: errorText(error.message) }
+  if (error?.message.includes('chemicals_name_key')) {
+    return { error: 'มีสารชื่อนี้แล้ว เลือกได้ในรายการสาร' }
+  }
+  // รหัสมาจากฟอร์ม ถ้าส่งซ้ำจะชน primary key แปลว่าเพิ่มไปแล้ว
+  if (error && !error.message.includes('chemicals_pkey')) return { error: errorText(error.message) }
   revalidatePath('/staff/register')
   return { done: `เพิ่ม ${text(form, 'name')} แล้ว เลือกได้ในรายการสาร` }
 }
@@ -2067,8 +2160,8 @@ export default async function RegisterPage() {
           <input name="amount" inputMode="decimal" required />
         </label>
         <label>
-          วันหมดอายุ
-          <input name="expires_on" type="date" required />
+          วันหมดอายุ (ปี ค.ศ.)
+          <input name="expires_on" type="date" min="2000-01-01" max="2100-12-31" required />
         </label>
         <label>
           ที่เก็บ
@@ -2366,7 +2459,7 @@ git commit -m "feat: show expiring and low-stock chemicals"
 
 ---
 
-### Task 9: เทสต์ทั้งเส้นทางและนำขึ้นใช้งาน (R1, R3, R4, T3, T4)
+### Task 9: เทสต์ทั้งเส้นทางและสแกนจริง (R1, R3, R4, T3, T4)
 
 **Files:**
 - Create: `playwright.config.ts`, `README.md`
@@ -2432,7 +2525,7 @@ test('ลงทะเบียน สแกน บันทึกการใช
   await expect(page.getByText(`เพิ่ม ${chemical} แล้ว`)).toBeVisible()
   await page.getByLabel('สาร', { exact: true }).selectOption({ label: `${chemical} (mL)` })
   await page.getByLabel('ปริมาณ', { exact: true }).fill('100')
-  await page.getByLabel('วันหมดอายุ', { exact: true }).fill('2099-12-31')
+  await page.getByLabel('วันหมดอายุ (ปี ค.ศ.)').fill('2099-12-31')
   await page.getByLabel('ที่เก็บ').fill('ตู้ A')
   await page.getByLabel('ตรวจปริมาณและวันหมดอายุกับฉลากขวดแล้ว').check()
   await page.getByRole('button', { name: 'ลงทะเบียนและสร้าง QR' }).click()
@@ -2503,11 +2596,11 @@ Expected: `1 passed` นี่เป็นครั้งแรกที่ท�
 
 ## รันในเครื่อง
 
-ต้องมี Node.js และ Docker Desktop
+ต้องมี Node.js 26 และ Docker Desktop
 
 1. `npm install`
 2. `npx supabase start`
-3. `cp .env.example .env.local` แล้วใส่ค่าจาก `npx supabase status`
+3. `npm run env:local`
 4. สร้างบัญชีด้วย `scripts/create-user.mjs` (วิธีใช้อยู่บรรทัดแรกของไฟล์)
 5. `npm run dev`
 
@@ -2520,25 +2613,47 @@ Expected: `1 passed` นี่เป็นครั้งแรกที่ท�
 
 - [เอกสารออกแบบ](docs/superpowers/specs/2026-12-26-chemical-usage-design.md) มีตารางโยงปัญหา requirement และเทสต์
 - [แผนลงมือทำ](docs/superpowers/plans/2026-12-26-chemical-usage.md)
+
+## เปิดให้มือถือสแกน
+
+ใช้ได้บน macOS มือถือต้องต่อ Wi-Fi เดียวกับเครื่องนี้ หรือให้เครื่องนี้ต่อฮอตสปอตของมือถือ
+
+1. `npx supabase start`
+2. `SITE_URL=http://$(scutil --get LocalHostName).local:3000 npm run env:local`
+3. `npm run build && npm run start`
+
+- ฉลากฝังชื่อเครื่องไว้ใน QR ถ้าเปลี่ยนชื่อเครื่องหรือย้ายเครื่อง ต้องพิมพ์ฉลากใหม่
+- ใช้กับ Wi-Fi ที่ไว้ใจเท่านั้น เพราะฐานข้อมูลในเครื่องใช้รหัสเริ่มต้นและคนในวงเดียวกันอาจเข้าถึงได้
+- ใช้ได้เฉพาะตอนที่เครื่องนี้เปิดอยู่
+
+## ข้อมูล
+
+- `npx supabase stop` ปิดโดยเก็บข้อมูลไว้
+- `npx supabase migration up` ใส่ migration ใหม่โดยไม่ล้างข้อมูล
+- `npx supabase db reset` และ `npx supabase stop --no-backup` **ลบข้อมูลและบัญชีทั้งหมด**
+- `npm test` และ `npm run e2e` เพิ่มข้อมูลทดสอบ ก่อนนำเสนอให้ `db reset` แล้วสร้างบัญชีและขวดตัวอย่างใหม่
 ````
 
 - [ ] **Step 4: รันทุกเทสต์อีกครั้งและ commit**
 
 Run: `npm test && npm run build`
-Expected: `59 passed` และ `Compiled successfully`
+Expected: `67 passed` และ `Compiled successfully`
 
 ```bash
 git add playwright.config.ts e2e README.md
 git commit -m "test: cover the full usage flow"
 ```
 
-- [ ] **Step 5: นำขึ้นใช้งาน (เจ้าของโปรเจคต้องทำหรืออนุมัติเอง)**
+- [ ] **Step 5: ตรวจว่า CI รัน E2E จริง**
 
-1. สร้างโปรเจคใน Supabase แล้วปิดการสมัครสมาชิกเองในหน้าตั้งค่า Auth
-2. `npx supabase link` แล้ว `npx supabase db push` ห้ามรัน `db reset` กับฐานข้อมูลจริง
-3. สร้างโปรเจคใน Vercel แล้วใส่ `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` และ `SITE_URL` ห้ามใส่ `SUPABASE_SECRET_KEY`
-4. ตั้ง `SITE_URL` เป็นที่อยู่ถาวรก่อนพิมพ์ฉลาก เพราะ QR ที่พิมพ์แล้วแก้ไม่ได้
-5. สแกนฉลากจริงด้วยมือถือหนึ่งเครื่อง
+Push แล้วเปิดผลใน PR
+Expected: ขั้น `npm run e2e` ใน job "เทสต์และ build" ขึ้น `1 passed` ไม่ใช่ถูกข้าม
+
+- [ ] **Step 6: สแกนฉลากจริงด้วยมือถือ**
+
+1. `npx supabase db reset` เพื่อล้างข้อมูลทดสอบ แล้วสร้างบัญชีใหม่
+2. ทำตามหัวข้อ "เปิดให้มือถือสแกน" ใน `README.md`
+3. ลงทะเบียนขวดหนึ่งใบ พิมพ์ฉลาก แล้วสแกนด้วยมือถือ
    Expected: กล้องเปิดหน้าของขวดที่ถูกต้อง และบันทึกการใช้ได้
 
 ---
@@ -2552,7 +2667,7 @@ git commit -m "test: cover the full usage flow"
 | R3 ยืนยันก่อนบันทึก | 6 | `amount.test.ts`, `flow.spec.ts` |
 | R4 ค้นหาเห็นยอดล่าสุด | 4, 5 | `views.test.ts`, `flow.spec.ts` |
 | R5 หมดอายุ | 4, 8 | `views.test.ts` และตรวจหน้าจอด้วยมือ |
-| R6 เหลือน้อย | 4, 8 | `views.test.ts` และตรวจหน้าจอด้วยมือ |
+| R6 เหลือน้อย | 1, 4, 8 | `register.test.ts`, `views.test.ts` และตรวจหน้าจอด้วยมือ |
 | R7 นับและปรับยอด | 3, 7 | `count.test.ts`, `flow.spec.ts` |
 | R8 ประวัติ | 2, 6 | `use.test.ts` |
 | T1 บันทึกพร้อมกัน | 2 | `use.test.ts` |
