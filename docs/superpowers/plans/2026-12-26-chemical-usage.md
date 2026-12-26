@@ -36,7 +36,8 @@
 | ตัวล็อกแถว | ลองถอดออกแล้ว T1 และ T2 ล้มทุกครั้ง (3 จาก 3) |
 | ขวดซ้ำ, ปี พ.ศ., ชื่อสารซ้ำ, secret key | เทสต์ใหม่ล้ม 6 ข้อกับโค้ดก่อนแก้ และผ่านหลังแก้ |
 | หน้าเว็บ | `next build` และตรวจชนิดข้อมูลผ่าน |
-| ล็อกอิน, การเรียกผ่าน Supabase จริง, `npm run env:local`, E2E, สแกนด้วยมือถือ | **ยังไม่เคยรัน** เพราะ Docker ยังไม่เปิด Task 1, 5 และ 9 เป็นจุดที่จะรู้ผล |
+| งานที่ 1 กับ Supabase ในเครื่อง | 24 เทสต์ผ่าน และลองล็อกอินกับสิทธิ์ผ่าน API จริงแล้ว |
+| หน้าเว็บกับ Supabase จริง, E2E, สแกนด้วยมือถือ | **ยังไม่เคยรัน** Task 5 และ 9 เป็นจุดที่จะรู้ผล |
 
 ## ส่วนที่เพิ่มจากเอกสารออกแบบ
 
@@ -77,7 +78,7 @@
 - Produces (SQL): `register_container(p_id uuid, p_chemical uuid, p_location text, p_expires_on date, p_amount numeric) → uuid`, `is_staff() → boolean`, `require_staff()`, `valid_amount(numeric) → boolean`
 - Produces (เทสต์): `admin(sql, params)`, `as(userId, sql, params)`, `makeUser(role)`, `makeChemical(threshold)`, `makeContainer(staffId, {amount, expiresIn, chemicalId})`, `state(containerId)`, `collide(containerId, start)`
 
-- [ ] **Step 1: ไปที่ branch และเปิด Docker Desktop**
+- [x] **Step 1: ไปที่ branch และเปิด Docker Desktop**
 
 ```bash
 git switch main && git pull
@@ -87,7 +88,7 @@ docker info --format '{{.ServerVersion}}'
 
 Expected: สองคำสั่งแรกผ่าน และแสดงเลขเวอร์ชันของ Docker ถ้าขึ้น `Cannot connect to the Docker daemon` ให้เปิด Docker Desktop ก่อน
 
-- [ ] **Step 2: สร้างไฟล์ตั้งค่า**
+- [x] **Step 2: สร้างไฟล์ตั้งค่า**
 
 `.gitignore`:
 
@@ -193,7 +194,7 @@ export default defineConfig({
 ```
 
 
-- [ ] **Step 3: ติดตั้งแพ็กเกจและเริ่ม Supabase**
+- [x] **Step 3: ติดตั้งแพ็กเกจและเริ่ม Supabase**
 
 ```bash
 npm install next@16.5.3 react react-dom @supabase/ssr@0.12.7 @supabase/supabase-js@2.121.0 qrcode@1.5.4
@@ -215,7 +216,7 @@ npx supabase start
 
 Expected: แสดง URL ของบริการในเครื่อง (ครั้งแรกดาวน์โหลดหลาย GB)
 
-- [ ] **Step 4: เขียนตัวช่วยและเทสต์ที่ยังไม่ผ่าน**
+- [x] **Step 4: เขียนตัวช่วยและเทสต์ที่ยังไม่ผ่าน**
 
 `tests/check-db.ts`:
 
@@ -493,12 +494,12 @@ describe('T6 สิทธิ์ผู้ใช้แล็บ', () => {
 ```
 
 
-- [ ] **Step 5: รันให้เห็นว่าไม่ผ่าน**
+- [x] **Step 5: รันให้เห็นว่าไม่ผ่าน**
 
 Run: `npx vitest run tests/register.test.ts`
 Expected: FAIL มีข้อความ `relation "public.profiles" does not exist`
 
-- [ ] **Step 6: เขียน migration**
+- [x] **Step 6: เขียน migration**
 
 `supabase/migrations/20261226000001_schema.sql`:
 
@@ -642,12 +643,12 @@ grant execute on function public.is_staff(),
 ```
 
 
-- [ ] **Step 7: รันให้ผ่าน**
+- [x] **Step 7: รันให้ผ่าน**
 
 Run: `npx supabase db reset && npx vitest run tests/register.test.ts`
 Expected: `24 passed` (`db reset` ล้างข้อมูลและบัญชีทั้งหมดในเครื่อง)
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add .gitignore .env.example package.json package-lock.json tsconfig.json vitest.config.ts supabase tests docs
