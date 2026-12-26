@@ -6,7 +6,7 @@
 
 **Architecture:** กฎเรื่องยอดและสิทธิ์อยู่ในฟังก์ชัน PostgreSQL ทั้งหมด หน้าเว็บ Next.js เรียกผ่าน Supabase และไม่แก้ตารางโดยตรง (ยกเว้นเพิ่มชนิดสาร ซึ่งมี RLS คุม) ทุกการเปลี่ยนยอดล็อกแถวของขวดก่อน จึงทำทีละรายการ
 
-**Tech Stack:** Next.js 16, React 19, Supabase (PostgreSQL 17, Auth), Vitest, Playwright, `qrcode`
+**Tech Stack:** Next.js 16, React 19, Supabase ในเครื่องผ่าน Docker (PostgreSQL 17, Auth), Vitest, Playwright, `qrcode`
 
 **Spec:** [เอกสารออกแบบ](../specs/2026-12-26-chemical-usage-design.md)
 
@@ -24,7 +24,7 @@
 - แต่ละ Task ทำบน branch ใหม่ที่แตกจาก `main` ชื่อ `task/<เลข>-<เรื่อง>` แล้วเปิด 1 PR ที่ปิด issue ของงานนั้น
 - ใช้ Node.js 26 ทุกที่ กำหนดที่ `engines` ใน `package.json` ที่เดียว
 - วันหมดอายุเป็นปี ค.ศ. 2000–2100 และชื่อสารห้ามซ้ำ (ไม่สนตัวพิมพ์และช่องว่างหัวท้าย)
-- หลังขึ้นใช้งานครั้งแรก PR ที่มี migration ต้องสำรองข้อมูลและ `db push --remote` ก่อน merge และ migration ต้องใช้กับเว็บรุ่นเดิมได้
+- ทุกอย่างรันในเครื่องของเจ้าของโปรเจค ไม่ใช้ Supabase Cloud หรือ Vercel และไม่ต้องสมัครบัญชีเพิ่ม
 
 ## สถานะการตรวจโค้ดในแผน
 
@@ -36,7 +36,7 @@
 | ตัวล็อกแถว | ลองถอดออกแล้ว T1 และ T2 ล้มทุกครั้ง (3 จาก 3) |
 | ขวดซ้ำ, ปี พ.ศ., ชื่อสารซ้ำ, secret key | เทสต์ใหม่ล้ม 6 ข้อกับโค้ดก่อนแก้ และผ่านหลังแก้ |
 | หน้าเว็บ | `next build` และตรวจชนิดข้อมูลผ่าน |
-| ล็อกอิน, การเรียกผ่าน Supabase จริง, `npm run env:local`, E2E, Vercel | **ยังไม่เคยรัน** เพราะ Docker ยังไม่เปิด Task 1, 5 และ 9 เป็นจุดที่จะรู้ผล |
+| ล็อกอิน, การเรียกผ่าน Supabase จริง, `npm run env:local`, E2E, สแกนด้วยมือถือ | **ยังไม่เคยรัน** เพราะ Docker ยังไม่เปิด Task 1, 5 และ 9 เป็นจุดที่จะรู้ผล |
 
 ## ส่วนที่เพิ่มจากเอกสารออกแบบ
 
@@ -62,7 +62,6 @@
 | `app/staff/` | งานของเจ้าหน้าที่ |
 | `app/alerts/page.tsx` | หมดอายุ และเหลือน้อย |
 | `scripts/create-user.mjs` | สร้างบัญชี |
-| `vercel.json` | ภูมิภาคสิงคโปร์ และ deploy เฉพาะ `main` |
 | `e2e/flow.spec.ts` | เทสต์ทั้งเส้นทางบนเบราว์เซอร์ |
 
 ---
@@ -110,9 +109,9 @@ playwright-report/
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
-# ที่อยู่เว็บที่ฝังใน QR พิมพ์ฉลากจริงหลังได้ที่อยู่ถาวรแล้วเท่านั้น
+# ที่อยู่เว็บที่ฝังใน QR ถ้าจะสแกนด้วยมือถือต้องเป็นชื่อเครื่อง ไม่ใช่ localhost
 SITE_URL=http://localhost:3000
-# ใช้กับ scripts/create-user.mjs เท่านั้น ห้ามใส่ใน Vercel
+# ใช้กับ scripts/create-user.mjs เท่านั้น
 SUPABASE_SECRET_KEY=
 ```
 
@@ -132,7 +131,7 @@ SUPABASE_SECRET_KEY=
     "start": "next start",
     "test": "vitest run",
     "e2e": "playwright test",
-    "env:local": "supabase status -o env --override-name api.url=NEXT_PUBLIC_SUPABASE_URL --override-name auth.publishable_key=NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY --override-name auth.secret_key=SUPABASE_SECRET_KEY | grep -E '^(NEXT_PUBLIC_SUPABASE_URL|NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY|SUPABASE_SECRET_KEY)=' > .env.local && echo SITE_URL=http://localhost:3000 >> .env.local"
+    "env:local": "supabase status -o env --override-name api.url=NEXT_PUBLIC_SUPABASE_URL --override-name auth.publishable_key=NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY --override-name auth.secret_key=SUPABASE_SECRET_KEY | grep -E '^(NEXT_PUBLIC_SUPABASE_URL|NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY|SUPABASE_SECRET_KEY)=' > .env.local && echo SITE_URL=${SITE_URL:-http://localhost:3000} >> .env.local"
   }
 }
 ```
@@ -646,7 +645,7 @@ grant execute on function public.is_staff(),
 - [ ] **Step 7: รันให้ผ่าน**
 
 Run: `npx supabase db reset && npx vitest run tests/register.test.ts`
-Expected: `24 passed` (`db reset` ล้างฐานข้อมูลในเครื่อง ห้ามใช้กับฐานข้อมูลจริง)
+Expected: `24 passed` (`db reset` ล้างข้อมูลและบัญชีทั้งหมดในเครื่อง)
 
 - [ ] **Step 8: Commit**
 
@@ -1205,12 +1204,12 @@ git commit -m "feat: add expiry and low-stock views"
 
 ---
 
-### Task 5: ล็อกอิน หน้าค้นหา และขึ้นใช้งานครั้งแรก (R4)
+### Task 5: ล็อกอิน หน้าค้นหา และลองบนมือถือ (R4)
 
 เมนูในขั้นนี้มีลิงก์ไปหน้าที่จะสร้างใน Task 6–8 จึงยังขึ้น 404 ได้
 
 **Files:**
-- Create: `lib/safe-path.ts`, `lib/supabase.ts`, `proxy.ts`, `scripts/create-user.mjs`, `vercel.json`
+- Create: `lib/safe-path.ts`, `lib/supabase.ts`, `proxy.ts`, `scripts/create-user.mjs`
 - Create: `app/globals.css`, `app/layout.tsx`, `app/actions.ts`, `app/action-form.tsx`, `app/login/page.tsx`, `app/container-item.tsx`, `app/page.tsx`
 - Test: `tests/safe-path.test.ts`
 
@@ -1595,7 +1594,7 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
 ```
 
 
-- [ ] **Step 5: เขียนสคริปต์สร้างบัญชีและตั้งค่า Vercel**
+- [ ] **Step 5: เขียนสคริปต์สร้างบัญชี**
 
 `scripts/create-user.mjs`:
 
@@ -1629,22 +1628,10 @@ if (roleError) throw roleError
 console.log(`สร้าง ${email} (${role}) แล้ว`)
 ```
 
-`vercel.json`:
-
-```json
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["sin1"],
-  "git": { "deploymentEnabled": { "**": false, "main": true } }
-}
-```
-
-
-ปิด Preview ไว้ เพราะเว็บของ PR ที่ยังไม่ตรวจอาจเขียนลงฐานข้อมูลจริง
 
 - [ ] **Step 6: สร้าง `.env.local` จาก Supabase ในเครื่อง**
 
-คำสั่งนี้เขียนทับ `.env.local` เดิม และใช้ได้เฉพาะฐานข้อมูลในเครื่อง
+คำสั่งนี้เขียนทับ `.env.local` เดิม
 
 ```bash
 npm run env:local
@@ -1673,36 +1660,25 @@ Expected: เปิด `http://localhost:3000` แล้วถูกพาไป
 - [ ] **Step 8: Commit**
 
 ```bash
-git add app lib proxy.ts scripts tests tsconfig.json vercel.json
+git add app lib proxy.ts scripts tests tsconfig.json
 git commit -m "feat: add sign-in and chemical search"
 ```
 
-- [ ] **Step 9: ขึ้นใช้งานครั้งแรก (เจ้าของโปรเจคต้องทำหรืออนุมัติเอง)**
+- [ ] **Step 9: ลองล็อกอินบนมือถือ**
 
-ทำตั้งแต่ตอนนี้เพื่อให้รู้ปัญหาก่อนใกล้ส่ง
-
-1. สร้างโปรเจคใน Supabase เลือกภูมิภาค Singapore แล้วปิดการสมัครสมาชิกเองในหน้าตั้งค่า Auth
-2. ส่ง migration ขึ้นไปก่อน merge:
+ทำตั้งแต่ตอนนี้เพื่อให้รู้ปัญหาก่อนใกล้ส่ง ปิด `npm run dev` ก่อน แล้วต่อมือถือกับ Wi-Fi เดียวกับเครื่องนี้
 
 ```bash
-npx supabase link
-npx supabase db push --remote --dry-run
-npx supabase db push --remote
+SITE_URL=http://$(scutil --get LocalHostName).local:3000 npm run env:local
 ```
-
-ถ้าไม่ใส่ `--remote` คำสั่งจะทำกับฐานข้อมูลในเครื่อง ไม่ใช่ของจริง
-
-3. สร้างโปรเจคใน Vercel จาก repo นี้ ใส่ `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` และ `SITE_URL` โดยเลือก**เฉพาะ Production** ห้ามใส่ `SUPABASE_SECRET_KEY`
-4. Merge PR ของงานนี้ แล้วรอ Vercel deploy `main` จากนั้นใส่ที่อยู่เว็บจริงใน `SITE_URL` แล้ว deploy ใหม่
-5. สร้างบัญชีเจ้าหน้าที่บนระบบจริง: ใส่ค่า URL และ key ของโปรเจคจริงใน `.env.hosted` ด้วยตัวเอง (`.gitignore` กันไฟล์นี้แล้ว) รันสคริปต์ แล้วลบไฟล์ทิ้ง
 
 ```bash
-read -rs "USER_PASSWORD?รหัสผ่าน: " && export USER_PASSWORD && node --env-file=.env.hosted scripts/create-user.mjs <อีเมล> "<ชื่อ>" staff; unset USER_PASSWORD
+npm run build && npm run start
 ```
 
-Expected: เปิดเว็บจริงบนมือถือ ล็อกอินได้ เห็นหน้าค้นหา และ PR ถัดไปไม่สร้างเว็บ Preview
+เปิด `http://<ชื่อเครื่อง>.local:3000` บนมือถือ (ดูชื่อเครื่องด้วย `scutil --get LocalHostName`) ถ้า macOS ถามเรื่องรับการเชื่อมต่อ ให้กดอนุญาต
 
-ห้ามพิมพ์ฉลากจริงจนกว่า `SITE_URL` จะเป็นที่อยู่ถาวร
+Expected: ล็อกอินได้และเห็นหน้าค้นหา ถ้าเปิดไม่ได้ ให้ปล่อยฮอตสปอตจากมือถือแล้วต่อเครื่องนี้แทน เพราะ Wi-Fi มหาวิทยาลัยบางที่กันไม่ให้อุปกรณ์คุยกัน
 
 ---
 
@@ -2483,7 +2459,7 @@ git commit -m "feat: show expiring and low-stock chemicals"
 
 ---
 
-### Task 9: เทสต์ทั้งเส้นทางและนำขึ้นใช้งาน (R1, R3, R4, T3, T4)
+### Task 9: เทสต์ทั้งเส้นทางและสแกนจริง (R1, R3, R4, T3, T4)
 
 **Files:**
 - Create: `playwright.config.ts`, `README.md`
@@ -2638,19 +2614,24 @@ Expected: `1 passed` นี่เป็นครั้งแรกที่ท�
 - [เอกสารออกแบบ](docs/superpowers/specs/2026-12-26-chemical-usage-design.md) มีตารางโยงปัญหา requirement และเทสต์
 - [แผนลงมือทำ](docs/superpowers/plans/2026-12-26-chemical-usage.md)
 
-## ขึ้นใช้งาน
+## เปิดให้มือถือสแกน
 
-Merge เข้า `main` แล้ว Vercel จะ deploy เอง ถ้า PR มี migration ให้ทำตามลำดับนี้ก่อน merge:
+ใช้ได้บน macOS มือถือต้องต่อ Wi-Fi เดียวกับเครื่องนี้ หรือให้เครื่องนี้ต่อฮอตสปอตของมือถือ
 
-1. สำรองข้อมูลไว้นอก repo: `mkdir -p ../projectse-backup && npx supabase db dump --remote --data-only --use-copy -f ../projectse-backup/$(date +%F).sql`
-2. `npx supabase db push --remote`
-3. Merge แล้วลองล็อกอินและบันทึกการใช้หนึ่งรายการ
+1. `npx supabase start`
+2. `SITE_URL=http://$(scutil --get LocalHostName).local:3000 npm run env:local`
+3. `npm run build && npm run start`
 
-ไฟล์สำรองมีข้อมูลผู้ใช้ ห้าม commit
+- ฉลากฝังชื่อเครื่องไว้ใน QR ถ้าเปลี่ยนชื่อเครื่องหรือย้ายเครื่อง ต้องพิมพ์ฉลากใหม่
+- ใช้กับ Wi-Fi ที่ไว้ใจเท่านั้น เพราะฐานข้อมูลในเครื่องใช้รหัสเริ่มต้นและคนในวงเดียวกันอาจเข้าถึงได้
+- ใช้ได้เฉพาะตอนที่เครื่องนี้เปิดอยู่
 
-**ถ้าเว็บใหม่พัง:** ย้อนไป deployment ก่อนหน้าใน Vercel แล้วแก้ด้วย migration ใหม่ ห้ามแก้ migration เดิม
+## ข้อมูล
 
-**ก่อนวันนำเสนอ:** เปิดเว็บและล็อกอินล่วงหน้า Supabase แพ็กเกจฟรีหยุดโปรเจคเมื่อแทบไม่มีการใช้งาน 7 วัน ถ้าหยุดแล้วให้กด Resume project ใน Dashboard
+- `npx supabase stop` ปิดโดยเก็บข้อมูลไว้
+- `npx supabase migration up` ใส่ migration ใหม่โดยไม่ล้างข้อมูล
+- `npx supabase db reset` และ `npx supabase stop --no-backup` **ลบข้อมูลและบัญชีทั้งหมด**
+- `npm test` และ `npm run e2e` เพิ่มข้อมูลทดสอบ ก่อนนำเสนอให้ `db reset` แล้วสร้างบัญชีและขวดตัวอย่างใหม่
 ````
 
 - [ ] **Step 4: รันทุกเทสต์อีกครั้งและ commit**
@@ -2668,12 +2649,11 @@ git commit -m "test: cover the full usage flow"
 Push แล้วเปิดผลใน PR
 Expected: ขั้น `npm run e2e` ใน job "เทสต์และ build" ขึ้น `1 passed` ไม่ใช่ถูกข้าม
 
-- [ ] **Step 6: ขึ้นใช้งานรุ่นเต็ม (เจ้าของโปรเจคต้องทำหรืออนุมัติเอง)**
+- [ ] **Step 6: สแกนฉลากจริงด้วยมือถือ**
 
-1. ทำตามหัวข้อ "ขึ้นใช้งาน" ใน `README.md`
-2. เปิดไฟล์สำรองดูว่ามีข้อมูลจริง ไม่ใช่ไฟล์ว่าง
-3. ตรวจว่า `SITE_URL` เป็นที่อยู่ถาวร แล้วจึงพิมพ์ฉลาก เพราะ QR ที่พิมพ์แล้วแก้ไม่ได้
-4. สแกนฉลากจริงด้วยมือถือหนึ่งเครื่อง
+1. `npx supabase db reset` เพื่อล้างข้อมูลทดสอบ แล้วสร้างบัญชีใหม่
+2. ทำตามหัวข้อ "เปิดให้มือถือสแกน" ใน `README.md`
+3. ลงทะเบียนขวดหนึ่งใบ พิมพ์ฉลาก แล้วสแกนด้วยมือถือ
    Expected: กล้องเปิดหน้าของขวดที่ถูกต้อง และบันทึกการใช้ได้
 
 ---
