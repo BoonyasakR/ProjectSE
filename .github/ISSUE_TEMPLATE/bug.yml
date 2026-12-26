@@ -1,0 +1,21 @@
+name: บั๊ก
+description: ระบบทำงานไม่ตรงกับเอกสารออกแบบ
+labels: [bug]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: ทำอย่างไรจึงเกิด
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: ควรเป็นอย่างไร และเป็นอย่างไรแทน
+    validations:
+      required: true
+  - type: input
+    id: requirement
+    attributes:
+      label: Requirement ที่เกี่ยวข้อง
+      placeholder: เช่น T3
