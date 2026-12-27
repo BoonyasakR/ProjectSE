@@ -923,7 +923,7 @@ git commit -m "feat: record usage without losing over-balance claims"
 - Consumes: `require_staff`, `valid_amount`, `record_use`
 - Produces: `count_container(p_id uuid, p_container uuid, p_counted numeric, p_reason text, p_version integer) → numeric`, `dispose_container(p_id uuid, p_container uuid) → void`
 
-- [ ] **Step 1: เขียนเทสต์ที่ยังไม่ผ่าน**
+- [x] **Step 1: เขียนเทสต์ที่ยังไม่ผ่าน**
 
 `tests/count.test.ts`:
 
@@ -985,12 +985,25 @@ it.each([{ amount: 5 }, { amount: 500 }])(
   },
 )
 
-it('ส่งผลนับซ้ำ เก็บครั้งเดียว', async () => {
+it('ส่งผลนับซ้ำ เก็บครั้งเดียว แม้มีคนใช้ต่อไปแล้ว', async () => {
   const c = await makeContainer(staff)
   const id = randomUUID()
   await count(staff, c, 90, 1, { id })
   await count(staff, c, 90, 1, { id })
   expect(await state(c)).toMatchObject({ balance: 90, movements: 2 })
+  await use(c, 5)
+  await count(staff, c, 90, 1, { id })
+  expect(await state(c)).toMatchObject({ balance: 85, ledger: 85, movements: 3 })
+})
+
+it('ส่งรหัสเดิมด้วยผลนับใหม่ ต้องไม่ตอบว่าเก็บแล้ว', async () => {
+  const c = await makeContainer(staff)
+  const id = randomUUID()
+  await count(staff, c, 90, 1, { id })
+  await expect(count(staff, c, 80, 1, { id })).rejects.toThrow('ID_REUSED')
+  await expect(count(staff, c, 90, 1, { id, reason: 'หก' })).rejects.toThrow('ID_REUSED')
+  await expect(count(staff, await makeContainer(staff), 90, 1, { id })).rejects.toThrow('ID_REUSED')
+  expect(await state(c)).toMatchObject({ balance: 90, ledger: 90, movements: 2 })
 })
 
 it('จำหน่ายออกแล้วยอดเป็น 0 ถ้านับเจอของจริงจึงกลับมาใช้งาน', async () => {
@@ -1013,21 +1026,25 @@ it('T6 ผู้ใช้แล็บนับหรือจำหน่าย�
 ```
 
 
-- [ ] **Step 2: รันให้เห็นว่าไม่ผ่าน**
+- [x] **Step 2: รันให้เห็นว่าไม่ผ่าน**
 
 Run: `npx vitest run tests/count.test.ts`
-Expected: `8 failed` มีข้อความ `function public.count_container(...) does not exist`
+Expected: `9 failed` มีข้อความ `function public.count_container(...) does not exist`
 
-- [ ] **Step 3: เขียน migration**
+- [x] **Step 3: เขียน migration**
 
 `supabase/migrations/20261226000003_count.sql`:
 
 ```sql
+-- เก็บเลขที่นับได้ไว้ด้วย เพราะ delta อย่างเดียวบอกไม่ได้ว่าการส่งซ้ำเป็นผลนับเดิมหรือไม่
+alter table public.movements add column counted numeric(12, 3);
+
 create function public.count_container(
   p_id uuid, p_container uuid, p_counted numeric, p_reason text, p_version integer
 ) returns numeric language plpgsql security definer set search_path = '' as $$
 declare
   c public.containers;
+  m public.movements;
 begin
   perform public.require_staff();
   if not public.valid_amount(p_counted) then raise exception 'INVALID_AMOUNT'; end if;
@@ -1035,14 +1052,22 @@ begin
 
   select * into c from public.containers where id = p_container for update;
   if not found then raise exception 'CONTAINER_NOT_FOUND'; end if;
-  if exists (select 1 from public.movements where id = p_id and container_id = p_container) then
+
+  -- ส่งซ้ำ: คืนยอดปัจจุบัน แต่ถ้ารหัสเดิมมากับผลนับใหม่ต้องไม่เงียบ
+  select * into m from public.movements where id = p_id;
+  if found then
+    if m.container_id <> p_container or m.actor_id <> auth.uid()
+       or m.counted is distinct from p_counted or m.reason is distinct from btrim(p_reason) then
+      raise exception 'ID_REUSED';
+    end if;
     return c.balance;
   end if;
+
   if c.version is distinct from p_version then raise exception 'CHANGED_WHILE_COUNTING'; end if;
 
   -- ยอดที่นับได้รวมการหยิบที่แจ้งไว้แล้ว จึงบันทึกแค่ส่วนต่าง ไม่ตัด claimed_amount ซ้ำ
-  insert into public.movements (id, container_id, actor_id, kind, delta, reason)
-  values (p_id, p_container, auth.uid(), 'adjust', p_counted - c.balance, btrim(p_reason));
+  insert into public.movements (id, container_id, actor_id, kind, delta, reason, counted)
+  values (p_id, p_container, auth.uid(), 'adjust', p_counted - c.balance, btrim(p_reason), p_counted);
   update public.count_requests set resolved_by = p_id
   where container_id = p_container and resolved_by is null;
   update public.containers
@@ -1075,12 +1100,12 @@ grant execute on function public.count_container(uuid, uuid, numeric, text, inte
 ```
 
 
-- [ ] **Step 4: รันให้ผ่าน**
+- [x] **Step 4: รันให้ผ่าน**
 
-Run: `npx supabase db reset && npx vitest run tests/count.test.ts`
-Expected: `8 passed`
+Run: `npx supabase migration up && npx vitest run tests/count.test.ts`
+Expected: `9 passed`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add supabase tests
@@ -1215,7 +1240,7 @@ grant execute on function public.has_pending_count(uuid) to authenticated;
 - [ ] **Step 4: รันเทสต์ทั้งหมดให้ผ่าน**
 
 Run: `npx supabase db reset && npm test`
-Expected: `54 passed`
+Expected: `55 passed`
 
 - [ ] **Step 5: Commit**
 
@@ -2659,7 +2684,7 @@ Expected: `1 passed` นี่เป็นครั้งแรกที่ท�
 - [ ] **Step 4: รันทุกเทสต์อีกครั้งและ commit**
 
 Run: `npm test && npm run build`
-Expected: `68 passed` และ `Compiled successfully`
+Expected: `69 passed` และ `Compiled successfully`
 
 ```bash
 git add playwright.config.ts e2e README.md
