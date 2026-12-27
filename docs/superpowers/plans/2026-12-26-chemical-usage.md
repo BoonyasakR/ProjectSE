@@ -1139,7 +1139,7 @@ git commit -m "feat: count, adjust and dispose containers"
 - Consumes: `bangkok_today`, `record_use`
 - Produces: view `container_list` (`id, chemical_id, name, cas_number, unit, location, expires_on, balance, status, version, uncertain, expiry`) โดย `expiry` เป็น `expired | soon | ok`, view `low_stock` (`id, name, unit, low_threshold, total, uncertain`)
 
-- [ ] **Step 1: เขียนเทสต์ที่ยังไม่ผ่าน**
+- [x] **Step 1: เขียนเทสต์ที่ยังไม่ผ่าน**
 
 `tests/views.test.ts`:
 
@@ -1194,10 +1194,13 @@ it.each([
 })
 
 it('T3 คนอื่นเห็นว่ายอดยังไม่แน่นอน แต่ไม่เห็นว่าใครแจ้ง', async () => {
-  const c = await makeContainer(staff, { amount: 10 })
+  const chemicalId = await makeChemical(100)
+  const c = await makeContainer(staff, { chemicalId, amount: 10 })
   await as(lab, 'select public.record_use($1, $2, 30)', [randomUUID(), c])
   const seen = await as(other, 'select uncertain from public.container_list where id = $1', [c])
   expect(seen).toEqual([{ uncertain: true }])
+  const low = await as(other, 'select uncertain from public.low_stock where id = $1', [chemicalId])
+  expect(low).toEqual([{ uncertain: true }])
   expect(
     await as(other, 'select id from public.count_requests where container_id = $1', [c]),
   ).toEqual([])
@@ -1205,12 +1208,12 @@ it('T3 คนอื่นเห็นว่ายอดยังไม่แน�
 ```
 
 
-- [ ] **Step 2: รันให้เห็นว่าไม่ผ่าน**
+- [x] **Step 2: รันให้เห็นว่าไม่ผ่าน**
 
 Run: `npx vitest run tests/views.test.ts`
 Expected: `8 failed` มีข้อความ `relation "public.container_list" does not exist`
 
-- [ ] **Step 3: เขียน migration**
+- [x] **Step 3: เขียน migration**
 
 `supabase/migrations/20261226000004_views.sql`:
 
@@ -1252,12 +1255,12 @@ grant execute on function public.has_pending_count(uuid) to authenticated;
 ```
 
 
-- [ ] **Step 4: รันเทสต์ทั้งหมดให้ผ่าน**
+- [x] **Step 4: รันเทสต์ทั้งหมดให้ผ่าน**
 
-Run: `npx supabase db reset && npm test`
+Run: `npx supabase migration up && npm test`
 Expected: `55 passed`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add supabase tests
