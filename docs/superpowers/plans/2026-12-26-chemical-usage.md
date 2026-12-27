@@ -37,7 +37,8 @@
 | ขวดซ้ำ, ปี พ.ศ., ชื่อสารซ้ำ, secret key | เทสต์ใหม่ล้ม 6 ข้อกับโค้ดก่อนแก้ และผ่านหลังแก้ |
 | หน้าเว็บ | `next build` และตรวจชนิดข้อมูลผ่าน |
 | งานที่ 1–2 กับ Supabase ในเครื่อง | 38 เทสต์ผ่าน และลองสิทธิ์กับการกดพร้อมกันผ่าน API จริงแล้ว |
-| หน้าเว็บกับ Supabase จริง, E2E, สแกนด้วยมือถือ | **ยังไม่เคยรัน** Task 5 และ 9 เป็นจุดที่จะรู้ผล |
+| ล็อกอินและหน้าค้นหากับ Supabase ในเครื่อง | ลองบนเบราว์เซอร์ขนาดจอมือถือแล้ว ยังไม่ได้ลองบนมือถือจริง |
+| หน้าอื่น, E2E, สแกนด้วยมือถือ | **ยังไม่เคยรัน** Task 6–9 เป็นจุดที่จะรู้ผล |
 
 ## ส่วนที่เพิ่มจากเอกสารออกแบบ
 
@@ -1288,7 +1289,7 @@ git commit -m "feat: add expiry and low-stock views"
 - Consumes: `is_staff`, `container_list`
 - Produces: `db()`, `requireStaff()`, `must(result)`, type `Container` จาก `@/lib/supabase`; type `FormState = {error?: string; done?: string}` จาก `app/actions.ts`; `<ActionForm action submit>`; `<Badges c>`, `<ContainerItem c>`
 
-- [ ] **Step 1: เขียนเทสต์ที่ยังไม่ผ่าน**
+- [x] **Step 1: เขียนเทสต์ที่ยังไม่ผ่าน**
 
 `tests/safe-path.test.ts`:
 
@@ -1301,17 +1302,19 @@ it.each([
   ['//evil.test', '/'],
   ['/\\evil.test', '/'],
   ['https://evil.test', '/'],
+  ['/..//evil.test', '/'],
+  ['/.//evil.test', '/'],
   [null, '/'],
 ])('safePath(%j) = %j', (path, value) => expect(safePath(path)).toBe(value))
 ```
 
 
-- [ ] **Step 2: รันให้เห็นว่าไม่ผ่าน**
+- [x] **Step 2: รันให้เห็นว่าไม่ผ่าน**
 
 Run: `npx vitest run tests/safe-path.test.ts`
 Expected: FAIL หาไฟล์ `../lib/safe-path` ไม่เจอ
 
-- [ ] **Step 3: เขียนส่วนเชื่อมต่อและล็อกอิน**
+- [x] **Step 3: เขียนส่วนเชื่อมต่อและล็อกอิน**
 
 `lib/safe-path.ts`:
 
@@ -1320,7 +1323,9 @@ Expected: FAIL หาไฟล์ `../lib/safe-path` ไม่เจอ
 export function safePath(path: unknown): string {
   if (typeof path !== 'string' || !path.startsWith('/')) return '/'
   const url = new URL(path, 'http://local.invalid')
-  return url.origin === 'http://local.invalid' ? url.pathname + url.search : '/'
+  // '/..//evil.test' ผ่านการเช็ก origin แต่ pathname ที่ได้คือ '//evil.test' ซึ่งพาไปเว็บอื่น
+  if (url.origin !== 'http://local.invalid' || url.pathname.startsWith('//')) return '/'
+  return url.pathname + url.search
 }
 ```
 
@@ -1529,7 +1534,7 @@ export default async function Login({
 ```
 
 
-- [ ] **Step 4: เขียนหน้าหลัก**
+- [x] **Step 4: เขียนหน้าหลัก**
 
 `app/globals.css`:
 
@@ -1665,7 +1670,7 @@ export default async function Search({ searchParams }: { searchParams: Promise<{
 ```
 
 
-- [ ] **Step 5: เขียนสคริปต์สร้างบัญชี**
+- [x] **Step 5: เขียนสคริปต์สร้างบัญชี**
 
 `scripts/create-user.mjs`:
 
@@ -1700,7 +1705,7 @@ console.log(`สร้าง ${email} (${role}) แล้ว`)
 ```
 
 
-- [ ] **Step 6: สร้าง `.env.local` จาก Supabase ในเครื่อง**
+- [x] **Step 6: สร้าง `.env.local` จาก Supabase ในเครื่อง**
 
 คำสั่งนี้เขียนทับ `.env.local` เดิม
 
@@ -1711,10 +1716,10 @@ grep -c = .env.local
 
 Expected: `4`
 
-- [ ] **Step 7: ตรวจ**
+- [x] **Step 7: ตรวจ**
 
 Run: `npx vitest run tests/safe-path.test.ts && npm run build`
-Expected: `5 passed` และ `Compiled successfully`
+Expected: `7 passed` และ `Compiled successfully`
 
 สร้างบัญชีทดสอบ (คำสั่งจะถามรหัสผ่าน) แล้วเปิดเว็บ:
 
@@ -1728,7 +1733,7 @@ npm run dev
 
 Expected: เปิด `http://localhost:3000` แล้วถูกพาไปหน้าล็อกอิน เมื่อล็อกอินจะเห็นหน้าค้นหาพร้อมเมนู "รอนับ" และ "ลงทะเบียนขวด"
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add app lib proxy.ts scripts tests tsconfig.json
@@ -2708,7 +2713,7 @@ Expected: `1 passed` นี่เป็นครั้งแรกที่ท�
 - [ ] **Step 4: รันทุกเทสต์อีกครั้งและ commit**
 
 Run: `npm test && npm run build`
-Expected: `70 passed` และ `Compiled successfully`
+Expected: `72 passed` และ `Compiled successfully`
 
 ```bash
 git add playwright.config.ts e2e README.md
