@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { beforeAll, expect, it } from 'vitest'
-import { as, makeChemical, makeContainer, makeUser } from './db'
+import { as, asRole, makeChemical, makeContainer, makeUser } from './db'
 
 let staff: string
 let lab: string
@@ -58,4 +58,10 @@ it('T3 คนอื่นเห็นว่ายอดยังไม่แน�
   expect(
     await as(other, 'select id from public.count_requests where container_id = $1', [c]),
   ).toEqual([])
+})
+
+it('T6 คนที่ไม่ล็อกอินถามไม่ได้ว่าขวดไหนมีรายการรอนับ', async () => {
+  await expect(
+    asRole('anon', `select public.has_pending_count('${randomUUID()}')`),
+  ).rejects.toThrow('permission denied')
 })

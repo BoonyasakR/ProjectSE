@@ -1146,7 +1146,7 @@ git commit -m "feat: count, adjust and dispose containers"
 ```ts
 import { randomUUID } from 'node:crypto'
 import { beforeAll, expect, it } from 'vitest'
-import { as, makeChemical, makeContainer, makeUser } from './db'
+import { as, asRole, makeChemical, makeContainer, makeUser } from './db'
 
 let staff: string
 let lab: string
@@ -1205,13 +1205,19 @@ it('T3 คนอื่นเห็นว่ายอดยังไม่แน�
     await as(other, 'select id from public.count_requests where container_id = $1', [c]),
   ).toEqual([])
 })
+
+it('T6 คนที่ไม่ล็อกอินถามไม่ได้ว่าขวดไหนมีรายการรอนับ', async () => {
+  await expect(
+    asRole('anon', `select public.has_pending_count('${randomUUID()}')`),
+  ).rejects.toThrow('permission denied')
+})
 ```
 
 
 - [x] **Step 2: รันให้เห็นว่าไม่ผ่าน**
 
 Run: `npx vitest run tests/views.test.ts`
-Expected: `8 failed` มีข้อความ `relation "public.container_list" does not exist`
+Expected: `9 failed` มีข้อความ `relation "public.container_list" does not exist`
 
 - [x] **Step 3: เขียน migration**
 
@@ -1258,7 +1264,7 @@ grant execute on function public.has_pending_count(uuid) to authenticated;
 - [x] **Step 4: รันเทสต์ทั้งหมดให้ผ่าน**
 
 Run: `npx supabase migration up && npm test`
-Expected: `55 passed`
+Expected: `56 passed`
 
 - [x] **Step 5: Commit**
 
@@ -2702,7 +2708,7 @@ Expected: `1 passed` นี่เป็นครั้งแรกที่ท�
 - [ ] **Step 4: รันทุกเทสต์อีกครั้งและ commit**
 
 Run: `npm test && npm run build`
-Expected: `69 passed` และ `Compiled successfully`
+Expected: `70 passed` และ `Compiled successfully`
 
 ```bash
 git add playwright.config.ts e2e README.md
@@ -2740,4 +2746,4 @@ Expected: ขั้น `npm run e2e` ใน job "เทสต์และ build"
 | T3 รายการไม่หาย | 2, 6 | `use.test.ts`, `views.test.ts`, `flow.spec.ts` |
 | T4 ไม่ตัดยอดซ้ำ | 3, 7 | `count.test.ts`, `flow.spec.ts` |
 | T5 ประวัติแก้ไม่ได้ | 1 | `register.test.ts` |
-| T6 สิทธิ์ | 1, 3 | `register.test.ts`, `count.test.ts` |
+| T6 สิทธิ์ | 1, 3, 4 | `register.test.ts`, `count.test.ts`, `views.test.ts` |
