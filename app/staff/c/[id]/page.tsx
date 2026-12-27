@@ -48,6 +48,9 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
         <input type="hidden" name="container" value={c.id} />
         <input type="hidden" name="version" value={c.version} />
         <p>ใส่ยอดที่วัดได้จริงตอนนี้ ไม่ต้องหักปริมาณที่แจ้งไว้อีก</p>
+        {c.status === 'disposed' && (
+          <p className="warn">ขวดนี้จำหน่ายออกแล้ว ถ้านับได้มากกว่า 0 ขวดจะกลับมาใช้งานได้</p>
+        )}
         <label>
           ยอดที่นับได้ ({c.unit})
           <input name="counted" inputMode="decimal" required />

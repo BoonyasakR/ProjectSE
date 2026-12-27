@@ -1541,12 +1541,13 @@ export default async function Login({
 ```css
 :root { color-scheme: light; --line: #c9ced6; --main: #0b5cad; --warn: #8a4b00; --bad: #b00020; }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 44rem; padding: 1rem; font: 1rem/1.6 system-ui, sans-serif; color: #1a1d21; }
+body { margin: 0 auto; max-width: 44rem; padding: 1rem; font: 1rem/1.6 system-ui, sans-serif; color: #1a1d21; overflow-wrap: anywhere; }
 nav { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: .5rem; }
 nav form { margin-left: auto; }
 a { color: var(--main); }
-form.stack { display: grid; gap: .75rem; }
-label { display: grid; gap: .25rem; }
+/* minmax(0, 1fr) กันชื่อสารยาว ๆ ดันช่องกรอกล้นจอมือถือ */
+form.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .25rem; }
 label.check { display: flex; gap: .5rem; align-items: center; }
 input, select, button { font: inherit; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid #757c87; border-radius: .375rem; }
 label.check input { min-height: 0; width: 1.25rem; height: 1.25rem; }
@@ -2443,6 +2444,9 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
         <input type="hidden" name="container" value={c.id} />
         <input type="hidden" name="version" value={c.version} />
         <p>ใส่ยอดที่วัดได้จริงตอนนี้ ไม่ต้องหักปริมาณที่แจ้งไว้อีก</p>
+        {c.status === 'disposed' && (
+          <p className="warn">ขวดนี้จำหน่ายออกแล้ว ถ้านับได้มากกว่า 0 ขวดจะกลับมาใช้งานได้</p>
+        )}
         <label>
           ยอดที่นับได้ ({c.unit})
           <input name="counted" inputMode="decimal" required />
