@@ -78,12 +78,18 @@ it('ส่งรหัสเดิมด้วยผลนับใหม่ ต
 
 it('จำหน่ายออกแล้วยอดเป็น 0 ถ้านับเจอของจริงจึงกลับมาใช้งาน', async () => {
   const c = await makeContainer(staff)
-  await as(staff, 'select public.dispose_container($1, $2)', [randomUUID(), c])
+  const id = randomUUID()
+  const dispose = (container: string) =>
+    as(staff, 'select public.dispose_container($1, $2)', [id, container])
+  await dispose(c)
   expect(await state(c)).toMatchObject({ balance: 0, ledger: 0, status: 'disposed' })
   await count(staff, c, 0, (await state(c)).version)
   expect((await state(c)).status).toBe('disposed')
   await count(staff, c, 20, (await state(c)).version)
+  // คำสั่งเดิมที่ส่งซ้ำมาช้า ต้องไม่ล้มและไม่จำหน่ายออกอีกรอบ
+  await dispose(c)
   expect(await state(c)).toMatchObject({ balance: 20, ledger: 20, status: 'active' })
+  await expect(dispose(await makeContainer(staff))).rejects.toThrow('ID_REUSED')
 })
 
 it('T6 ผู้ใช้แล็บนับหรือจำหน่ายออกไม่ได้', async () => {

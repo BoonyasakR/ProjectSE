@@ -44,10 +44,19 @@ create function public.dispose_container(p_id uuid, p_container uuid) returns vo
 language plpgsql security definer set search_path = '' as $$
 declare
   c public.containers;
+  m public.movements;
 begin
   perform public.require_staff();
   select * into c from public.containers where id = p_container for update;
   if not found then raise exception 'CONTAINER_NOT_FOUND'; end if;
+  -- ดูรหัสก่อนสถานะ เพราะขวดอาจกลับมาใช้งานแล้วก่อนที่คำสั่งเดิมจะส่งซ้ำมาถึง
+  select * into m from public.movements where id = p_id;
+  if found then
+    if m.container_id <> p_container or m.actor_id <> auth.uid() or m.kind <> 'dispose' then
+      raise exception 'ID_REUSED';
+    end if;
+    return;
+  end if;
   if c.status = 'disposed' then return; end if;
   insert into public.movements (id, container_id, actor_id, kind, delta)
   values (p_id, p_container, auth.uid(), 'dispose', -c.balance);

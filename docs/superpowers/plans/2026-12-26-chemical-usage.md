@@ -1008,12 +1008,18 @@ it('ส่งรหัสเดิมด้วยผลนับใหม่ ต
 
 it('จำหน่ายออกแล้วยอดเป็น 0 ถ้านับเจอของจริงจึงกลับมาใช้งาน', async () => {
   const c = await makeContainer(staff)
-  await as(staff, 'select public.dispose_container($1, $2)', [randomUUID(), c])
+  const id = randomUUID()
+  const dispose = (container: string) =>
+    as(staff, 'select public.dispose_container($1, $2)', [id, container])
+  await dispose(c)
   expect(await state(c)).toMatchObject({ balance: 0, ledger: 0, status: 'disposed' })
   await count(staff, c, 0, (await state(c)).version)
   expect((await state(c)).status).toBe('disposed')
   await count(staff, c, 20, (await state(c)).version)
+  // คำสั่งเดิมที่ส่งซ้ำมาช้า ต้องไม่ล้มและไม่จำหน่ายออกอีกรอบ
+  await dispose(c)
   expect(await state(c)).toMatchObject({ balance: 20, ledger: 20, status: 'active' })
+  await expect(dispose(await makeContainer(staff))).rejects.toThrow('ID_REUSED')
 })
 
 it('T6 ผู้ใช้แล็บนับหรือจำหน่ายออกไม่ได้', async () => {
@@ -1082,10 +1088,19 @@ create function public.dispose_container(p_id uuid, p_container uuid) returns vo
 language plpgsql security definer set search_path = '' as $$
 declare
   c public.containers;
+  m public.movements;
 begin
   perform public.require_staff();
   select * into c from public.containers where id = p_container for update;
   if not found then raise exception 'CONTAINER_NOT_FOUND'; end if;
+  -- ดูรหัสก่อนสถานะ เพราะขวดอาจกลับมาใช้งานแล้วก่อนที่คำสั่งเดิมจะส่งซ้ำมาถึง
+  select * into m from public.movements where id = p_id;
+  if found then
+    if m.container_id <> p_container or m.actor_id <> auth.uid() or m.kind <> 'dispose' then
+      raise exception 'ID_REUSED';
+    end if;
+    return;
+  end if;
   if c.status = 'disposed' then return; end if;
   insert into public.movements (id, container_id, actor_id, kind, delta)
   values (p_id, p_container, auth.uid(), 'dispose', -c.balance);
