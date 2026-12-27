@@ -37,8 +37,8 @@
 | ขวดซ้ำ, ปี พ.ศ., ชื่อสารซ้ำ, secret key | เทสต์ใหม่ล้ม 6 ข้อกับโค้ดก่อนแก้ และผ่านหลังแก้ |
 | หน้าเว็บ | `next build` และตรวจชนิดข้อมูลผ่าน |
 | งานที่ 1–2 กับ Supabase ในเครื่อง | 38 เทสต์ผ่าน และลองสิทธิ์กับการกดพร้อมกันผ่าน API จริงแล้ว |
-| ล็อกอินและหน้าค้นหากับ Supabase ในเครื่อง | ลองบนเบราว์เซอร์ขนาดจอมือถือแล้ว ยังไม่ได้ลองบนมือถือจริง |
-| หน้าอื่น, E2E, สแกนด้วยมือถือ | **ยังไม่เคยรัน** Task 6–9 เป็นจุดที่จะรู้ผล |
+| ล็อกอิน หน้าค้นหา และหน้าขวดกับ Supabase ในเครื่อง | ลองบนเบราว์เซอร์ขนาดจอมือถือแล้ว ยังไม่ได้ลองบนมือถือจริง |
+| หน้าอื่น, E2E, สแกนด้วยมือถือ | **ยังไม่เคยรัน** Task 7–9 เป็นจุดที่จะรู้ผล |
 
 ## ส่วนที่เพิ่มจากเอกสารออกแบบ
 
@@ -1768,7 +1768,7 @@ Expected: ล็อกอินได้และเห็นหน้าค้�
 - Consumes: `record_use`, `report_mismatch`, `db`, `must`, `Container`, `ActionForm`, `Badges`
 - Produces: `parseAmount(text, {allowZero}) → number | null`, `balanceAfter(balance, amount) → number | null`, `errorText(code) → string`, เส้นทาง `/c/<id>`
 
-- [ ] **Step 1: เขียนเทสต์ที่ยังไม่ผ่าน**
+- [x] **Step 1: เขียนเทสต์ที่ยังไม่ผ่าน**
 
 `tests/amount.test.ts`:
 
@@ -1796,12 +1796,12 @@ it('คำนวณยอดหลังใช้', () => {
 ```
 
 
-- [ ] **Step 2: รันให้เห็นว่าไม่ผ่าน**
+- [x] **Step 2: รันให้เห็นว่าไม่ผ่าน**
 
 Run: `npx vitest run tests/amount.test.ts`
 Expected: FAIL หาไฟล์ `../lib/amount` ไม่เจอ
 
-- [ ] **Step 3: เขียนฟังก์ชันช่วย**
+- [x] **Step 3: เขียนฟังก์ชันช่วย**
 
 `lib/amount.ts`:
 
@@ -1842,13 +1842,14 @@ export function errorText(message: string) {
 ```
 
 
-- [ ] **Step 4: เขียนหน้าของขวด**
+- [x] **Step 4: เขียนหน้าของขวด**
 
 `app/c/[id]/actions.ts`:
 
 ```ts
 'use server'
 
+import { revalidatePath } from 'next/cache'
 import { errorText } from '@/lib/errors'
 import { db } from '@/lib/supabase'
 import type { FormState } from '../../actions'
@@ -1856,6 +1857,14 @@ import type { FormState } from '../../actions'
 export type UseResult =
   | { outcome: 'recorded' | 'pending'; balance: number }
   | { outcome: 'error'; error: string }
+
+/**
+ * ทิ้งหน้าที่เบราว์เซอร์จำไว้หลังบันทึกสำเร็จ ไม่อย่างนั้นการกดย้อนกลับจะได้รหัสรายการเดิม
+ * แล้วการใช้ครั้งใหม่ที่ปริมาณเท่ากันจะถูกนับเป็นการส่งซ้ำและหายไป
+ */
+function dropCachedPages() {
+  revalidatePath('/', 'layout')
+}
 
 export async function recordUse(
   id: string,
@@ -1869,7 +1878,9 @@ export async function recordUse(
     p_amount: amount,
     p_confirm_expired: confirmExpired,
   })
-  return error ? { outcome: 'error', error: errorText(error.message) } : data
+  if (error) return { outcome: 'error', error: errorText(error.message) }
+  dropCachedPages()
+  return data
 }
 
 export async function reportMismatch(_: FormState, form: FormData): Promise<FormState> {
@@ -1877,7 +1888,9 @@ export async function reportMismatch(_: FormState, form: FormData): Promise<Form
     p_id: form.get('id'),
     p_container: form.get('container'),
   })
-  return error ? { error: errorText(error.message) } : { done: 'แจ้งแล้ว รอเจ้าหน้าที่นับ' }
+  if (error) return { error: errorText(error.message) }
+  dropCachedPages()
+  return { done: 'แจ้งแล้ว รอเจ้าหน้าที่นับ' }
 }
 ```
 
@@ -1891,7 +1904,7 @@ import { balanceAfter, parseAmount } from '@/lib/amount'
 import type { Container } from '@/lib/supabase'
 import { recordUse, type UseResult } from './actions'
 
-/** newId มาจากเซิร์ฟเวอร์และคงเดิมจนกว่าจะเปิดหน้าใหม่ การกดซ้ำจึงไม่นับซ้ำ */
+/** newId มาจากเซิร์ฟเวอร์และเปลี่ยนเมื่อบันทึกสำเร็จหรือเปิดหน้าใหม่ การกดซ้ำหลังเน็ตหลุดจึงไม่นับซ้ำ */
 export function UseForm({ c, newId }: { c: Container; newId: string }) {
   const [text, setText] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -1931,7 +1944,8 @@ export function UseForm({ c, newId }: { c: Container; newId: string }) {
       } catch {
         setResult({
           outcome: 'error',
-          error: 'ส่งไม่สำเร็จ กดยืนยันอีกครั้งได้ ระบบจะไม่บันทึกซ้ำ',
+          error:
+            'ส่งไม่สำเร็จ กดยืนยันอีกครั้งได้ ระบบจะไม่บันทึกซ้ำ ถ้ายังไม่ได้ เปิดหน้านี้ใหม่แล้วดูประวัติก่อนบันทึก',
         })
       }
       setBusy(false)
@@ -2105,12 +2119,12 @@ export default async function ContainerPage({ params }: { params: Promise<{ id: 
 ```
 
 
-- [ ] **Step 5: ตรวจ**
+- [x] **Step 5: ตรวจ**
 
 Run: `npx vitest run tests/amount.test.ts && npm run build`
 Expected: `9 passed` และ `Compiled successfully` การกดจริงบนหน้าจอทดสอบใน Task 9
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add app lib tests
@@ -2626,6 +2640,15 @@ test('ลงทะเบียน สแกน บันทึกการใช
   await phone.getByRole('button', { name: 'ยืนยัน' }).click()
   await expect(phone.getByText('บันทึกแล้ว เหลือ 75 mL')).toBeVisible()
 
+  // กดย้อนกลับแล้วใช้ปริมาณเท่าเดิม ต้องเป็นรายการใหม่ ไม่ใช่การส่งซ้ำ
+  await phone.getByRole('link', { name: 'ค้นหาสาร' }).click()
+  await expect(phone.getByRole('heading', { name: 'ค้นหาสาร' })).toBeVisible()
+  await phone.goBack()
+  await phone.getByLabel('ปริมาณที่ใช้').fill('25')
+  await phone.getByRole('button', { name: 'ถัดไป' }).click()
+  await phone.getByRole('button', { name: 'ยืนยัน' }).click()
+  await expect(phone.getByText('บันทึกแล้ว เหลือ 50 mL')).toBeVisible()
+
   // T3 เกินยอด: รายการไม่หาย
   await phone.getByRole('link', { name: 'บันทึกรายการใหม่' }).click()
   await phone.getByLabel('ปริมาณที่ใช้').fill('500')
@@ -2635,7 +2658,7 @@ test('ลงทะเบียน สแกน บันทึกการใช
 
   // R4 ค้นหาแล้วเห็นยอดล่าสุด ที่เก็บ และสถานะไม่แน่นอน
   await phone.goto(`/?q=${encodeURIComponent(chemical)}`)
-  await expect(phone.getByRole('listitem')).toContainText('เหลือ 75 mL · ตู้ A')
+  await expect(phone.getByRole('listitem')).toContainText('เหลือ 50 mL · ตู้ A')
   await expect(phone.getByRole('listitem')).toContainText('ยอดยังไม่แน่นอน')
 
   // T4 เจ้าหน้าที่นับแล้วปิดรายการ
