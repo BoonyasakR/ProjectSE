@@ -2141,22 +2141,38 @@ git commit -m "feat: record usage from the container page"
 ### Task 7: งานของเจ้าหน้าที่ (R1, R7, T4)
 
 **Files:**
-- Create: `app/staff/actions.ts`, `app/staff/page.tsx`, `app/staff/register/page.tsx`, `app/staff/label/[id]/page.tsx`, `app/staff/c/[id]/page.tsx`
+- Create: `lib/cache.ts`, `app/staff/actions.ts`, `app/staff/page.tsx`, `app/staff/register/page.tsx`, `app/staff/label/[id]/page.tsx`, `app/staff/c/[id]/page.tsx`
 
 **Interfaces:**
 - Consumes: `register_container`, `count_container`, `dispose_container`, `requireStaff`, `parseAmount`, `errorText`, `ActionForm`
 - Produces: เส้นทาง `/staff`, `/staff/register`, `/staff/label/<id>`, `/staff/c/<id>`
 
-- [ ] **Step 1: เขียน server actions**
+- [x] **Step 1: เขียน server actions**
+
+ย้าย `dropCachedPages` จาก `app/c/[id]/actions.ts` มาไว้ที่ `lib/cache.ts` แล้ว import กลับไปใช้ เพราะหน้าของเจ้าหน้าที่มีปัญหาเดียวกัน: ลงทะเบียน กดย้อนกลับ แล้วลงทะเบียนอีกขวดที่เหมือนกัน จะได้ QR ของขวดแรก
+
+`lib/cache.ts`:
+
+```ts
+import { revalidatePath } from 'next/cache'
+
+/**
+ * ทิ้งหน้าที่เบราว์เซอร์จำไว้หลังบันทึกสำเร็จ ไม่อย่างนั้นการกดย้อนกลับจะได้รหัสรายการเดิม
+ * แล้วรายการใหม่ที่ข้อมูลเหมือนกันจะถูกนับเป็นการส่งซ้ำและหายไป
+ */
+export function dropCachedPages() {
+  revalidatePath('/', 'layout')
+}
+```
 
 `app/staff/actions.ts`:
 
 ```ts
 'use server'
 
-import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { parseAmount } from '@/lib/amount'
+import { dropCachedPages } from '@/lib/cache'
 import { errorText } from '@/lib/errors'
 import { db } from '@/lib/supabase'
 import type { FormState } from '../actions'
@@ -2166,20 +2182,30 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim
 export async function addChemical(_: FormState, form: FormData): Promise<FormState> {
   const threshold = parseAmount(text(form, 'threshold'), { allowZero: true })
   if (threshold === null) return { error: errorText('INVALID_AMOUNT') }
-  const { error } = await (await db()).from('chemicals').insert({
-    id: text(form, 'id'),
+  const supabase = await db()
+  const id = text(form, 'id')
+  const row = {
     name: text(form, 'name'),
     cas_number: text(form, 'cas') || null,
     unit: text(form, 'unit'),
     low_threshold: threshold,
-  })
+  }
+  const { error } = await supabase.from('chemicals').insert({ id, ...row })
   if (error?.message.includes('chemicals_name_key')) {
     return { error: 'มีสารชื่อนี้แล้ว เลือกได้ในรายการสาร' }
   }
-  // รหัสมาจากฟอร์ม ถ้าส่งซ้ำจะชน primary key แปลว่าเพิ่มไปแล้ว
-  if (error && !error.message.includes('chemicals_pkey')) return { error: errorText(error.message) }
-  revalidatePath('/staff/register')
-  return { done: `เพิ่ม ${text(form, 'name')} แล้ว เลือกได้ในรายการสาร` }
+  if (error?.message.includes('chemicals_pkey')) {
+    // ส่งซ้ำด้วยข้อมูลเดิมแปลว่าเพิ่มไปแล้ว แต่ถ้าแก้ข้อมูลก่อนส่งซ้ำต้องไม่บอกว่าเพิ่มแล้ว
+    const { data: saved } = await supabase
+      .from('chemicals')
+      .select('name, cas_number, unit, low_threshold')
+      .eq('id', id)
+      .maybeSingle<typeof row>()
+    const same = saved && (Object.keys(row) as (keyof typeof row)[]).every((k) => saved[k] === row[k])
+    if (!same) return { error: errorText('ID_REUSED') }
+  } else if (error) return { error: errorText(error.message) }
+  dropCachedPages()
+  return { done: `เพิ่ม ${row.name} แล้ว เลือกได้ในรายการสาร` }
 }
 
 export async function registerContainer(_: FormState, form: FormData): Promise<FormState> {
@@ -2193,6 +2219,7 @@ export async function registerContainer(_: FormState, form: FormData): Promise<F
     p_amount: amount,
   })
   if (error) return { error: errorText(error.message) }
+  dropCachedPages()
   redirect(`/staff/label/${data}`)
 }
 
@@ -2206,7 +2233,9 @@ export async function countContainer(_: FormState, form: FormData): Promise<Form
     p_reason: text(form, 'reason'),
     p_version: Number(form.get('version')),
   })
-  return error ? { error: errorText(error.message) } : { done: `ปรับยอดเป็น ${data} แล้ว` }
+  if (error) return { error: errorText(error.message) }
+  dropCachedPages()
+  return { done: `ปรับยอดเป็น ${data} แล้ว` }
 }
 
 export async function disposeContainer(_: FormState, form: FormData): Promise<FormState> {
@@ -2214,12 +2243,14 @@ export async function disposeContainer(_: FormState, form: FormData): Promise<Fo
     p_id: text(form, 'id'),
     p_container: text(form, 'container'),
   })
-  return error ? { error: errorText(error.message) } : { done: 'จำหน่ายขวดออกแล้ว' }
+  if (error) return { error: errorText(error.message) }
+  dropCachedPages()
+  return { done: 'จำหน่ายขวดออกแล้ว' }
 }
 ```
 
 
-- [ ] **Step 2: เขียนหน้าลงทะเบียนและฉลาก QR**
+- [x] **Step 2: เขียนหน้าลงทะเบียนและฉลาก QR**
 
 `app/staff/register/page.tsx`:
 
@@ -2329,7 +2360,7 @@ export default async function LabelPage({ params }: { params: Promise<{ id: stri
 ```
 
 
-- [ ] **Step 3: เขียนหน้ารอนับและหน้านับ**
+- [x] **Step 3: เขียนหน้ารอนับและหน้านับ**
 
 `app/staff/page.tsx`:
 
@@ -2445,7 +2476,7 @@ export default async function CountPage({ params }: { params: Promise<{ id: stri
 ```
 
 
-- [ ] **Step 4: ตรวจ**
+- [x] **Step 4: ตรวจ**
 
 Run: `npm run build`
 Expected: `Compiled successfully` และมีเส้นทาง `/staff`, `/staff/register`, `/staff/label/[id]`, `/staff/c/[id]`
@@ -2453,10 +2484,13 @@ Expected: `Compiled successfully` และมีเส้นทาง `/staff`,
 เปิด `npm run dev` แล้วลงทะเบียนขวดหนึ่งใบ
 Expected: ได้หน้าฉลากที่มี QR และเมื่อกด QR จะเปิดหน้าของขวดนั้น
 
-- [ ] **Step 5: Commit**
+กดย้อนกลับแล้วลงทะเบียนขวดที่ข้อมูลเหมือนเดิมทุกอย่างอีกใบ
+Expected: ได้ขวดใหม่และ QR ใหม่
+
+- [x] **Step 5: Commit**
 
 ```bash
-git add app
+git add app lib
 git commit -m "feat: add staff registration, labels and counting"
 ```
 
@@ -2677,6 +2711,28 @@ test('ลงทะเบียน สแกน บันทึกการใช
   await page.goto('/staff')
   await expect(page.getByRole('link', { name: chemical })).toHaveCount(0)
 })
+
+// ขวดเหมือนกันสองใบต้องได้ QR คนละอัน แม้กดย้อนกลับมาลงทะเบียนใบที่สอง
+test('R1 ลงทะเบียนขวดเหมือนกันสองใบ', async ({ page }) => {
+  const name = `ขวดเหมือนกัน ${run}`
+  await page.goto('/staff/register')
+  await signIn(page, 'staff')
+  await page.getByLabel('ชื่อสาร').fill(name)
+  await page.getByRole('button', { name: 'เพิ่มสาร' }).click()
+  await expect(page.getByText(`เพิ่ม ${name} แล้ว`)).toBeVisible()
+  const register = async () => {
+    await page.getByLabel('สาร', { exact: true }).selectOption({ label: `${name} (mL)` })
+    await page.getByLabel('ปริมาณ', { exact: true }).fill('100')
+    await page.getByLabel('วันหมดอายุ (ปี ค.ศ.)').fill('2099-12-31')
+    await page.getByLabel('ที่เก็บ').fill('ตู้ A')
+    await page.getByLabel('ตรวจปริมาณและวันหมดอายุกับฉลากขวดแล้ว').check()
+    await page.getByRole('button', { name: 'ลงทะเบียนและสร้าง QR' }).click()
+    return page.getByRole('link', { name: 'QR ของขวดนี้' }).getAttribute('href')
+  }
+  const first = await register()
+  await page.goBack()
+  expect(await register()).not.toBe(first)
+})
 ```
 
 
@@ -2689,7 +2745,7 @@ npx playwright install chromium
 npm run e2e
 ```
 
-Expected: `1 passed` นี่เป็นครั้งแรกที่ทุกส่วนทำงานร่วมกัน ถ้าล้ม ให้แก้ที่ต้นเหตุ ห้ามลดเงื่อนไขในเทสต์
+Expected: `2 passed` นี่เป็นครั้งแรกที่ทุกส่วนทำงานร่วมกัน ถ้าล้ม ให้แก้ที่ต้นเหตุ ห้ามลดเงื่อนไขในเทสต์
 
 - [ ] **Step 3: เขียน `README.md`**
 
@@ -2751,7 +2807,7 @@ git commit -m "test: cover the full usage flow"
 - [ ] **Step 5: ตรวจว่า CI รัน E2E จริง**
 
 Push แล้วเปิดผลใน PR
-Expected: ขั้น `npm run e2e` ใน job "เทสต์และ build" ขึ้น `1 passed` ไม่ใช่ถูกข้าม
+Expected: ขั้น `npm run e2e` ใน job "เทสต์และ build" ขึ้น `2 passed` ไม่ใช่ถูกข้าม
 
 - [ ] **Step 6: สแกนฉลากจริงด้วยมือถือ**
 
