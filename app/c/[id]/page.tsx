@@ -27,7 +27,12 @@ type Movement = {
   created_at: string
   profiles: { full_name: string } | null
 }
-type Claim = { id: string; claimed_amount: number | null; created_at: string }
+type Claim = {
+  id: string
+  claimed_amount: number | null
+  created_at: string
+  profiles: { full_name: string } | null
+}
 
 export default async function ContainerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -43,7 +48,7 @@ export default async function ContainerPage({ params }: { params: Promise<{ id: 
       .limit(50),
     supabase
       .from('count_requests')
-      .select('id, claimed_amount, created_at')
+      .select('id, claimed_amount, created_at, profiles(full_name)')
       .eq('container_id', id)
       .is('resolved_by', null)
       .order('created_at', { ascending: false }),
@@ -52,7 +57,7 @@ export default async function ContainerPage({ params }: { params: Promise<{ id: 
   const c = must(found) as Container | null
   if (!c) notFound()
   const movements = must(moved) as unknown as Movement[]
-  const claims = must(claimed) as Claim[]
+  const claims = must(claimed) as unknown as Claim[]
 
   return (
     <>
@@ -79,7 +84,7 @@ export default async function ContainerPage({ params }: { params: Promise<{ id: 
       <ul className="list">
         {claims.map((r) => (
           <li key={r.id}>
-            {time.format(new Date(r.created_at))} ·{' '}
+            {time.format(new Date(r.created_at))} · {r.profiles?.full_name} ·{' '}
             {r.claimed_amount === null
               ? 'แจ้งยอดไม่ตรง'
               : `แจ้งใช้ ${r.claimed_amount} ${c.unit}`}{' '}
