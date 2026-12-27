@@ -2511,7 +2511,7 @@ git commit -m "feat: add staff registration, labels and counting"
 - Consumes: `container_list`, `low_stock`, `ContainerItem`
 - Produces: เส้นทาง `/alerts`
 
-- [ ] **Step 1: เขียนหน้า**
+- [x] **Step 1: เขียนหน้า**
 
 `app/alerts/page.tsx`:
 
@@ -2530,6 +2530,7 @@ type Low = {
 
 export default async function AlertsPage() {
   const supabase = await db()
+  // ponytail: Supabase ส่งมาไม่เกิน 1000 แถว เพิ่มการแบ่งหน้าถ้าแล็บมีขวดต้องดูแลมากกว่านี้
   const [expiring, lowStock] = await Promise.all([
     supabase
       .from('container_list')
@@ -2559,7 +2560,7 @@ export default async function AlertsPage() {
           </ul>
         </section>
       ))}
-      <h2>เหลือน้อย</h2>
+      <h2>เหลือน้อย (ไม่นับขวดหมดอายุ)</h2>
       {low.length === 0 && <p>ไม่มี</p>}
       <ul className="list">
         {low.map((x) => (
@@ -2575,7 +2576,7 @@ export default async function AlertsPage() {
 ```
 
 
-- [ ] **Step 2: ตรวจ**
+- [x] **Step 2: ตรวจ**
 
 Run: `npm run build`
 Expected: `Compiled successfully` และมีเส้นทาง `/alerts`
@@ -2583,7 +2584,7 @@ Expected: `Compiled successfully` และมีเส้นทาง `/alerts`
 เปิด `npm run dev` ลงทะเบียนขวดที่หมดอายุเมื่อวานและขวดที่หมดอายุพรุ่งนี้ แล้วเปิด `/alerts`
 Expected: ขวดแรกอยู่กลุ่ม "หมดอายุแล้ว" ขวดที่สองอยู่กลุ่ม "ใกล้หมดอายุ"
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add app
