@@ -1,6 +1,6 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { dropCachedPages } from '@/lib/cache'
 import { errorText } from '@/lib/errors'
 import { db } from '@/lib/supabase'
 import type { FormState } from '../../actions'
@@ -8,14 +8,6 @@ import type { FormState } from '../../actions'
 export type UseResult =
   | { outcome: 'recorded' | 'pending'; balance: number }
   | { outcome: 'error'; error: string }
-
-/**
- * ทิ้งหน้าที่เบราว์เซอร์จำไว้หลังบันทึกสำเร็จ ไม่อย่างนั้นการกดย้อนกลับจะได้รหัสรายการเดิม
- * แล้วการใช้ครั้งใหม่ที่ปริมาณเท่ากันจะถูกนับเป็นการส่งซ้ำและหายไป
- */
-function dropCachedPages() {
-  revalidatePath('/', 'layout')
-}
 
 export async function recordUse(
   id: string,
