@@ -36,7 +36,7 @@
 | ตัวล็อกแถว | ลองถอดออกแล้ว T1 และ T2 ล้มทุกครั้ง (3 จาก 3) |
 | ขวดซ้ำ, ปี พ.ศ., ชื่อสารซ้ำ, secret key | เทสต์ใหม่ล้ม 6 ข้อกับโค้ดก่อนแก้ และผ่านหลังแก้ |
 | หน้าเว็บ | `next build` และตรวจชนิดข้อมูลผ่าน |
-| งานที่ 1 กับ Supabase ในเครื่อง | 24 เทสต์ผ่าน และลองล็อกอินกับสิทธิ์ผ่าน API จริงแล้ว |
+| งานที่ 1–2 กับ Supabase ในเครื่อง | 38 เทสต์ผ่าน และลองสิทธิ์กับการกดพร้อมกันผ่าน API จริงแล้ว |
 | หน้าเว็บกับ Supabase จริง, E2E, สแกนด้วยมือถือ | **ยังไม่เคยรัน** Task 5 และ 9 เป็นจุดที่จะรู้ผล |
 
 ## ส่วนที่เพิ่มจากเอกสารออกแบบ
@@ -667,7 +667,7 @@ git commit -m "feat: add schema, roles and container registration"
 - Consumes: `valid_amount`, ตารางจาก Task 1, ตัวช่วยใน `tests/db.ts`
 - Produces: `record_use(p_id uuid, p_container uuid, p_amount numeric, p_confirm_expired boolean) → jsonb` ได้ `{outcome: 'recorded' | 'pending', balance: number}`, `report_mismatch(p_id uuid, p_container uuid) → void`, `bangkok_today() → date`
 
-- [ ] **Step 1: เขียนเทสต์ที่ยังไม่ผ่าน**
+- [x] **Step 1: เขียนเทสต์ที่ยังไม่ผ่าน**
 
 `tests/use.test.ts`:
 
@@ -783,15 +783,29 @@ it('แจ้งยอดไม่ตรงโดยไม่ใส่ปริ�
   await as(lab, 'select public.report_mismatch($1, $2)', [randomUUID(), c])
   expect(await state(c)).toMatchObject({ balance: 100, pending: [null] })
 })
+
+it('แจ้งยอดไม่ตรงซ้ำได้รายการเดียว แต่แจ้งใหม่ด้วยรหัสเก่าต้องไม่เงียบ', async () => {
+  const c = await makeContainer(staff)
+  const id = randomUUID()
+  const report = (container: string) =>
+    as(lab, 'select public.report_mismatch($1, $2)', [id, container])
+  await report(c)
+  await report(c)
+  expect(await state(c)).toMatchObject({ pending: [null] })
+  await expect(report(await makeContainer(staff))).rejects.toThrow('ID_REUSED')
+  // เจ้าหน้าที่นับไปแล้ว การแจ้งครั้งใหม่จากหน้าเดิมจึงเป็นคนละเรื่อง
+  await admin('update public.count_requests set resolved_by = $1 where id = $2', [c, id])
+  await expect(report(c)).rejects.toThrow('ID_REUSED')
+})
 ```
 
 
-- [ ] **Step 2: รันให้เห็นว่าไม่ผ่าน**
+- [x] **Step 2: รันให้เห็นว่าไม่ผ่าน**
 
 Run: `npx vitest run tests/use.test.ts`
-Expected: `13 failed` มีข้อความ `function public.record_use(...) does not exist`
+Expected: `14 failed` มีข้อความ `function public.record_use(...) does not exist`
 
-- [ ] **Step 3: เขียน migration**
+- [x] **Step 3: เขียน migration**
 
 `supabase/migrations/20261226000002_record_use.sql`:
 
@@ -861,6 +875,13 @@ begin
   values (p_id, p_container, auth.uid()) on conflict (id) do nothing;
   if found then
     update public.containers set version = version + 1 where id = p_container;
+  -- ส่งซ้ำระหว่างรอนับไม่เป็นไร แต่ถ้านับไปแล้วหรือเป็นขวดอื่น ต้องไม่ตอบว่าเก็บแล้ว
+  elsif not exists (
+    select 1 from public.count_requests
+    where id = p_id and container_id = p_container and reporter_id = auth.uid()
+      and claimed_amount is null and resolved_by is null
+  ) then
+    raise exception 'ID_REUSED';
   end if;
 end $$;
 
@@ -873,17 +894,17 @@ grant execute on function public.bangkok_today(),
 ```
 
 
-- [ ] **Step 4: รันให้ผ่าน**
+- [x] **Step 4: รันให้ผ่าน**
 
 Run: `npx supabase db reset && npx vitest run tests/use.test.ts`
-Expected: `13 passed`
+Expected: `14 passed`
 
-- [ ] **Step 5: พิสูจน์ว่าเทสต์จับการชนกันได้**
+- [x] **Step 5: พิสูจน์ว่าเทสต์จับการชนกันได้**
 
 ลบ `for update` ตัวแรกใน `record_use` ชั่วคราว แล้วรันคำสั่งใน Step 4 ซ้ำ
-Expected: `3 failed` (T1 และ T2) จากนั้นใส่กลับและรันอีกครั้งให้ได้ `13 passed` เก็บภาพผลทั้งสองรอบไว้ใส่รายงาน
+Expected: `3 failed` (T1 และ T2) จากนั้นใส่กลับและรันอีกครั้งให้ได้ `14 passed` เก็บภาพผลทั้งสองรอบไว้ใส่รายงาน
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add supabase tests
@@ -1194,7 +1215,7 @@ grant execute on function public.has_pending_count(uuid) to authenticated;
 - [ ] **Step 4: รันเทสต์ทั้งหมดให้ผ่าน**
 
 Run: `npx supabase db reset && npm test`
-Expected: `53 passed`
+Expected: `54 passed`
 
 - [ ] **Step 5: Commit**
 
@@ -2638,7 +2659,7 @@ Expected: `1 passed` นี่เป็นครั้งแรกที่ท�
 - [ ] **Step 4: รันทุกเทสต์อีกครั้งและ commit**
 
 Run: `npm test && npm run build`
-Expected: `67 passed` และ `Compiled successfully`
+Expected: `68 passed` และ `Compiled successfully`
 
 ```bash
 git add playwright.config.ts e2e README.md
