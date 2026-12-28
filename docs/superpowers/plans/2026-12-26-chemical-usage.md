@@ -38,7 +38,9 @@
 | หน้าเว็บ | `next build` และตรวจชนิดข้อมูลผ่าน |
 | งานที่ 1–2 กับ Supabase ในเครื่อง | 38 เทสต์ผ่าน และลองสิทธิ์กับการกดพร้อมกันผ่าน API จริงแล้ว |
 | ล็อกอิน หน้าค้นหา และหน้าขวดกับ Supabase ในเครื่อง | ลองบนเบราว์เซอร์ขนาดจอมือถือแล้ว ยังไม่ได้ลองบนมือถือจริง |
-| หน้าอื่น, E2E, สแกนด้วยมือถือ | **ยังไม่เคยรัน** Task 7–9 เป็นจุดที่จะรู้ผล |
+| หน้าเจ้าหน้าที่และหน้าต้องดูแล | ลองบนเบราว์เซอร์กับ Supabase ในเครื่องแล้ว |
+| E2E | 3 ข้อผ่านในเครื่อง และล้มตรงจุดเมื่อใส่บั๊กกดย้อนกลับคืน |
+| ล็อกอินและสแกนด้วยมือถือจริง | **ยังไม่ได้ทำ** |
 
 ## ส่วนที่เพิ่มจากเอกสารออกแบบ
 
@@ -2593,7 +2595,7 @@ git commit -m "feat: show expiring and low-stock chemicals"
 
 ---
 
-### Task 9: เทสต์ทั้งเส้นทางและสแกนจริง (R1, R3, R4, T3, T4)
+### Task 9: เทสต์ทั้งเส้นทางและสแกนจริง (R1, R3, R4, R5, R6, T3, T4)
 
 **Files:**
 - Create: `playwright.config.ts`, `README.md`
@@ -2602,7 +2604,7 @@ git commit -m "feat: show expiring and low-stock chemicals"
 **Interfaces:**
 - Consumes: ทุกหน้าจาก Task 5–8 และ `scripts/create-user.mjs`
 
-- [ ] **Step 1: เขียนเทสต์บนเบราว์เซอร์**
+- [x] **Step 1: เขียนเทสต์บนเบราว์เซอร์**
 
 `playwright.config.ts`:
 
@@ -2611,10 +2613,12 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: 'e2e',
-  use: { baseURL: 'http://localhost:3000', ...devices['Pixel 7'] },
+  use: { baseURL: 'http://localhost:3000', actionTimeout: 10_000, ...devices['Pixel 7'] },
   webServer: {
     command: 'npm run build && npm run start',
     url: 'http://localhost:3000/login',
+    // QR ต้องชี้มาที่เซิร์ฟเวอร์ของเทสต์ แม้ .env.local ตั้งชื่อเครื่องไว้ให้มือถือสแกน
+    env: { SITE_URL: 'http://localhost:3000' },
     reuseExistingServer: false,
     timeout: 120_000,
   },
@@ -2650,24 +2654,40 @@ async function signIn(page: Page, role: string) {
   await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
 }
 
-test('ลงทะเบียน สแกน บันทึกการใช้ และค้นหา', async ({ page, browser }) => {
-  // R1 เจ้าหน้าที่ลงทะเบียนและได้ QR
+async function addChemical(page: Page, name: string, threshold = '0') {
   await page.goto('/staff/register')
-  await signIn(page, 'staff')
-  await page.getByLabel('ชื่อสาร').fill(chemical)
+  await page.getByLabel('ชื่อสาร').fill(name)
+  await page.getByLabel('เตือนเมื่อยอดรวมต่ำกว่า').fill(threshold)
   await page.getByRole('button', { name: 'เพิ่มสาร' }).click()
-  await expect(page.getByText(`เพิ่ม ${chemical} แล้ว`)).toBeVisible()
-  await page.getByLabel('สาร', { exact: true }).selectOption({ label: `${chemical} (mL)` })
+  await expect(page.getByText(`เพิ่ม ${name} แล้ว`)).toBeVisible()
+}
+
+/** คืนลิงก์ที่อยู่ใน QR */
+async function register(page: Page, name: string, expires = '2099-12-31') {
+  await page.getByRole('combobox', { name: 'สาร', exact: true }).selectOption({ label: `${name} (mL)` })
   await page.getByLabel('ปริมาณ', { exact: true }).fill('100')
-  await page.getByLabel('วันหมดอายุ (ปี ค.ศ.)').fill('2099-12-31')
+  await page.getByLabel('วันหมดอายุ (ปี ค.ศ.)').fill(expires)
   await page.getByLabel('ที่เก็บ').fill('ตู้ A')
   await page.getByLabel('ตรวจปริมาณและวันหมดอายุกับฉลากขวดแล้ว').check()
   await page.getByRole('button', { name: 'ลงทะเบียนและสร้าง QR' }).click()
-  const url = await page.getByRole('link', { name: 'QR ของขวดนี้' }).getAttribute('href')
+  return (await page.getByRole('link', { name: 'QR ของขวดนี้' }).getAttribute('href'))!
+}
+
+async function staffPage(page: Page) {
+  await page.goto('/staff')
+  await signIn(page, 'staff')
+  await expect(page.getByRole('heading', { name: 'รายการรอนับ' })).toBeVisible()
+}
+
+test('ลงทะเบียน สแกน บันทึกการใช้ และค้นหา', async ({ page, browser }) => {
+  // R1 เจ้าหน้าที่ลงทะเบียนและได้ QR
+  await staffPage(page)
+  await addChemical(page, chemical)
+  const url = await register(page, chemical)
 
   // เปิดลิงก์ใน QR ตอนยังไม่ล็อกอิน แล้วต้องกลับมาที่ขวดเดิม
   const phone = await (await browser.newContext()).newPage()
-  await phone.goto(url!)
+  await phone.goto(url)
   await signIn(phone, 'lab_user')
   await expect(phone.getByRole('heading', { name: chemical })).toBeVisible()
 
@@ -2720,28 +2740,27 @@ test('ลงทะเบียน สแกน บันทึกการใช
 // ขวดเหมือนกันสองใบต้องได้ QR คนละอัน แม้กดย้อนกลับมาลงทะเบียนใบที่สอง
 test('R1 ลงทะเบียนขวดเหมือนกันสองใบ', async ({ page }) => {
   const name = `ขวดเหมือนกัน ${run}`
-  await page.goto('/staff/register')
-  await signIn(page, 'staff')
-  await page.getByLabel('ชื่อสาร').fill(name)
-  await page.getByRole('button', { name: 'เพิ่มสาร' }).click()
-  await expect(page.getByText(`เพิ่ม ${name} แล้ว`)).toBeVisible()
-  const register = async () => {
-    await page.getByLabel('สาร', { exact: true }).selectOption({ label: `${name} (mL)` })
-    await page.getByLabel('ปริมาณ', { exact: true }).fill('100')
-    await page.getByLabel('วันหมดอายุ (ปี ค.ศ.)').fill('2099-12-31')
-    await page.getByLabel('ที่เก็บ').fill('ตู้ A')
-    await page.getByLabel('ตรวจปริมาณและวันหมดอายุกับฉลากขวดแล้ว').check()
-    await page.getByRole('button', { name: 'ลงทะเบียนและสร้าง QR' }).click()
-    return page.getByRole('link', { name: 'QR ของขวดนี้' }).getAttribute('href')
-  }
-  const first = await register()
+  await staffPage(page)
+  await addChemical(page, name)
+  const first = await register(page, name)
   await page.goBack()
-  expect(await register()).not.toBe(first)
+  expect(await register(page, name)).not.toBe(first)
+})
+
+test('R5 R6 ขวดหมดอายุขึ้นหน้าต้องดูแล และไม่ถูกนับในยอดรวม', async ({ page }) => {
+  const name = `หมดอายุ ${run}`
+  await staffPage(page)
+  await addChemical(page, name, '50')
+  await register(page, name, '2020-01-01')
+  await page.getByRole('link', { name: 'ต้องดูแล' }).click()
+  const expired = page.locator('section', { has: page.getByRole('heading', { name: 'หมดอายุแล้ว' }) })
+  await expect(expired.getByRole('link', { name })).toBeVisible()
+  await expect(page.getByText(`${name}: เหลือรวม 0 mL (เกณฑ์ 50)`)).toBeVisible()
 })
 ```
 
 
-- [ ] **Step 2: รัน**
+- [x] **Step 2: รัน**
 
 ปิด `npm run dev` ก่อน เพราะเทสต์เปิดเซิร์ฟเวอร์ของตัวเองที่พอร์ต 3000
 
@@ -2750,9 +2769,9 @@ npx playwright install chromium
 npm run e2e
 ```
 
-Expected: `2 passed` นี่เป็นครั้งแรกที่ทุกส่วนทำงานร่วมกัน ถ้าล้ม ให้แก้ที่ต้นเหตุ ห้ามลดเงื่อนไขในเทสต์
+Expected: `3 passed` นี่เป็นครั้งแรกที่ทุกส่วนทำงานร่วมกัน ถ้าล้ม ให้แก้ที่ต้นเหตุ ห้ามลดเงื่อนไขในเทสต์
 
-- [ ] **Step 3: เขียน `README.md`**
+- [x] **Step 3: เขียน `README.md`**
 
 ````markdown
 # ระบบบันทึกการใช้สารเคมี ณ จุดหยิบ
@@ -2772,7 +2791,7 @@ Expected: `2 passed` นี่เป็นครั้งแรกที่ท�
 ## เทสต์
 
 - `npm test` กฎในฐานข้อมูลและฟังก์ชันช่วย
-- `npm run e2e` ทั้งเส้นทางบนเบราว์เซอร์ (ปิด `npm run dev` ก่อน)
+- `npm run e2e` ทั้งเส้นทางบนเบราว์เซอร์ (ครั้งแรกรัน `npx playwright install chromium` และปิดเซิร์ฟเวอร์ที่พอร์ต 3000 ก่อน)
 
 ## เอกสาร
 
@@ -2799,7 +2818,7 @@ Expected: `2 passed` นี่เป็นครั้งแรกที่ท�
 - `npm test` และ `npm run e2e` เพิ่มข้อมูลทดสอบ ก่อนนำเสนอให้ `db reset` แล้วสร้างบัญชีและขวดตัวอย่างใหม่
 ````
 
-- [ ] **Step 4: รันทุกเทสต์อีกครั้งและ commit**
+- [x] **Step 4: รันทุกเทสต์อีกครั้งและ commit**
 
 Run: `npm test && npm run build`
 Expected: `72 passed` และ `Compiled successfully`
@@ -2812,7 +2831,7 @@ git commit -m "test: cover the full usage flow"
 - [ ] **Step 5: ตรวจว่า CI รัน E2E จริง**
 
 Push แล้วเปิดผลใน PR
-Expected: ขั้น `npm run e2e` ใน job "เทสต์และ build" ขึ้น `2 passed` ไม่ใช่ถูกข้าม
+Expected: ขั้น `npm run e2e` ใน job "เทสต์และ build" ขึ้น `3 passed` ไม่ใช่ถูกข้าม
 
 - [ ] **Step 6: สแกนฉลากจริงด้วยมือถือ**
 
@@ -2831,8 +2850,8 @@ Expected: ขั้น `npm run e2e` ใน job "เทสต์และ build"
 | R2 ยอดเปลี่ยนทันที | 2, 6 | `use.test.ts`, `flow.spec.ts` |
 | R3 ยืนยันก่อนบันทึก | 6 | `amount.test.ts`, `flow.spec.ts` |
 | R4 ค้นหาเห็นยอดล่าสุด | 4, 5 | `views.test.ts`, `flow.spec.ts` |
-| R5 หมดอายุ | 4, 8 | `views.test.ts` และตรวจหน้าจอด้วยมือ |
-| R6 เหลือน้อย | 1, 4, 8 | `register.test.ts`, `views.test.ts` และตรวจหน้าจอด้วยมือ |
+| R5 หมดอายุ | 4, 8, 9 | `views.test.ts`, `flow.spec.ts` |
+| R6 เหลือน้อย | 1, 4, 8, 9 | `register.test.ts`, `views.test.ts`, `flow.spec.ts` |
 | R7 นับและปรับยอด | 3, 7 | `count.test.ts`, `flow.spec.ts` |
 | R8 ประวัติ | 2, 6 | `use.test.ts` |
 | T1 บันทึกพร้อมกัน | 2 | `use.test.ts` |
